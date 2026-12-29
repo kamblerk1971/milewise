@@ -1,0 +1,15 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        "roadlog": {
+          ".validate": "newData.hasChildren(['vehicles', 'fuel', 'service', 'transactions', 'reminders', '_meta']) && newData.child('_meta/revision').isNumber() && newData.child('_meta/revision').val() >= 1 && newData.child('vehicles').numChildren() <= 5000 && newData.child('fuel').numChildren() <= 50000 && newData.child('service').numChildren() <= 20000 && newData.child('transactions').numChildren() <= 50000 && newData.child('reminders').numChildren() <= 10000"
+        }
+      }
+    }
+  }
+}
