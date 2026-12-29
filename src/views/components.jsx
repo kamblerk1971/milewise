@@ -10,7 +10,7 @@ export function Modal({ title, onClose, children, wide = false }) {
 }
 
 export function VehicleForm({ initial, onSave, onClose }) {
-  const [form, setForm] = useState({ name: "", registration: "", fuelType: "Petrol", tankCapacity: "", startingOdometer: "", type: "Bike", purchaseDate: "", purchasePrice: "", insuranceExpiry: "", pucExpiry: "", notes: "", ...(initial || {}) });
+  const [form, setForm] = useState({ name: "", registration: "", fuelType: "Petrol", tankCapacity: "", batteryCapacity: "", startingOdometer: "", type: "Bike", purchaseDate: "", purchasePrice: "", insuranceExpiry: "", pucExpiry: "", notes: "", ...(initial || {}) });
   const set = (key, value) => setForm(p => ({ ...p, [key]: value }));
   return <form className="form-body" onSubmit={e => {
     e.preventDefault();
@@ -25,7 +25,9 @@ export function VehicleForm({ initial, onSave, onClose }) {
       <label>Registration number<input value={form.registration} onChange={e => set("registration", e.target.value)} placeholder="e.g. MH 12 AB 1234" /></label>
       <CustomSelect label="Vehicle type" value={form.type} onChange={v=>set("type",v)} options={["Bike","Scooter","Car","Other"]}/>
       <CustomSelect label="Fuel type" value={form.fuelType} onChange={v=>set("fuelType",v)} options={["Petrol","Diesel","CNG","Electric","Hybrid"]}/>
-      <label>Tank capacity (litres)<input type="number" min="0" step="0.1" value={form.tankCapacity} onChange={e => set("tankCapacity", e.target.value)} placeholder="e.g. 5.3" /></label>
+      {form.fuelType === "Electric"
+        ? <label>Battery capacity (kWh)<input type="number" min="0" step="0.1" value={form.batteryCapacity || ""} onChange={e => set("batteryCapacity", e.target.value)} placeholder="e.g. 40.5" /></label>
+        : <label>{form.fuelType === "CNG" ? "CNG capacity (kg)" : "Tank capacity (litres)"}<input type="number" min="0" step="0.1" value={form.tankCapacity} onChange={e => set("tankCapacity", e.target.value)} placeholder={form.fuelType === "CNG" ? "e.g. 10" : "e.g. 5.3"} /></label>}
       <label className="vehicle-start-reading-field"><span>Reading started from (km) <span className="optional-label">Recommended</span></span><input type="number" min="0" step="1" value={form.startingOdometer ?? ""} onChange={e => set("startingOdometer", e.target.value)} placeholder="e.g. 12,450" required /><small className="field-hint">Required during registration. Enter the current dashboard reading; Roadlog uses it as the starting point for distance tracking.</small></label>
       <CustomDatePicker label="Purchase date" value={form.purchaseDate||""} onChange={v=>set("purchaseDate",v)}/>
       <label>Purchase price (₹)<input type="number" min="0" step="0.01" value={form.purchasePrice||""} onChange={e=>set("purchasePrice",e.target.value)} placeholder="Optional"/></label>
@@ -46,8 +48,12 @@ export function FuelForm({ initial, onSave, onClose, fuelType, startingOdometer 
   };
   const startKm = Number(form.filledAtKm ?? form.odometer);
   const endKm = form.goTillKm === "" || form.goTillKm == null ? null : Number(form.goTillKm);
+  const electric = fuelType === "Electric";
+  const cng = fuelType === "CNG";
+  const quantityUnit = electric ? "kWh" : cng ? "kg" : "L";
+  const quantityLabel = electric ? "Energy charged" : cng ? "CNG quantity" : "Fuel quantity";
   const amount = Number(form.amount);
-  const rate = Number(form.pricePerLitre);
+  const rate = Number(form.pricePerUnit ?? form.pricePerLitre);
   const litres = amount > 0 && rate > 0 ? amount / rate : 0;
   const distance = endKm != null && Number.isFinite(endKm) && Number.isFinite(startKm) ? endKm - startKm : null;
   const previewMileage = distance > 0 && litres > 0 ? distance / litres : null;
@@ -58,7 +64,7 @@ export function FuelForm({ initial, onSave, onClose, fuelType, startingOdometer 
     if (!Number.isFinite(startKm) || startKm < 0 || String(form.filledAtKm ?? form.odometer).trim() === "") return setFormError("Enter a valid odometer reading at the time of fill-up.");
     if (startingOdometer != null && Number.isFinite(Number(startingOdometer)) && startKm < Number(startingOdometer)) return setFormError(`The fill-up reading cannot be lower than the vehicle's starting reading (${number(startingOdometer, 0)} km).`);
     if (endKm != null && (!Number.isFinite(endKm) || endKm <= startKm)) return setFormError("The ending odometer reading must be greater than the starting reading.");
-    if (!(amount > 0) || !(rate > 0) || !(litres > 0)) return setFormError("Enter a valid amount paid and price per litre.");
+    if (!(amount > 0) || !(rate > 0) || !(litres > 0)) return setFormError(`Enter a valid amount paid and price per ${quantityUnit}.`);
     onSave({
       ...form,
       id: form.id || uid(),
@@ -68,7 +74,10 @@ export function FuelForm({ initial, onSave, onClose, fuelType, startingOdometer 
       manualEndReading: endKm != null,
       amount,
       pricePerLitre: rate,
-      litres,
+      pricePerUnit: rate,
+      litres: electric || cng ? 0 : litres,
+      fuelQuantity: litres,
+      quantityUnit,
       fullTank: Boolean(form.fullTank),
       note: form.note || ""
     });
@@ -80,15 +89,15 @@ export function FuelForm({ initial, onSave, onClose, fuelType, startingOdometer 
       <label>Odometer at fill-up (km)<input type="number" min={startingOdometer ?? 0} step="0.1" value={form.filledAtKm ?? form.odometer} onChange={e => { set("filledAtKm", e.target.value); set("odometer", e.target.value); }} placeholder="e.g. 66,384" required /></label>
       <label><span>Ending reading (km) <span className="optional-label">Optional</span></span><input type="number" min="0" step="0.1" value={form.goTillKm ?? ""} onChange={e => set("goTillKm", e.target.value)} placeholder="Enter when this interval ends" /></label>
       <label>Amount paid (₹)<input type="number" min="0.01" step="0.01" value={form.amount} onChange={e => set("amount", e.target.value)} placeholder="e.g. 150" required /></label>
-      <label>Price per litre (₹)<input type="number" min="0.01" step="0.01" value={form.pricePerLitre} onChange={e => set("pricePerLitre", e.target.value)} required /></label>
+      <label>Price per {quantityUnit} (₹)<input type="number" min="0.01" step="0.01" value={form.pricePerUnit ?? form.pricePerLitre} onChange={e => { set("pricePerUnit", e.target.value); set("pricePerLitre", e.target.value); }} required /></label>
       <label>Fuel station<input value={form.station || ""} onChange={e => set("station", e.target.value)} placeholder="Station / location" /></label>
     </div>
 
     <div className="fuel-live-summary">
-      <div><span>Fuel quantity</span><strong>{number(litres, 3)} L</strong></div>
+      <div><span>{quantityLabel}</span><strong>{number(litres, 3)} {quantityUnit}</strong></div>
       <div><span>Fuel type</span><strong>{fuelType}</strong></div>
       <div><span>Distance</span><strong>{distance > 0 ? `${number(distance, 1)} km` : "Pending"}</strong></div>
-      <div><span>Calculated mileage</span><strong>{previewMileage ? `${number(previewMileage, 2)} km/L` : "Pending"}</strong></div>
+      <div><span>Calculated efficiency</span><strong>{previewMileage ? `${number(previewMileage, 2)} ${electric ? "km/kWh" : cng ? "km/kg" : "km/L"}` : "Pending"}</strong></div>
     </div>
 
     <div className="mileage-help">
@@ -96,7 +105,7 @@ export function FuelForm({ initial, onSave, onClose, fuelType, startingOdometer 
       <div><strong>How mileage is calculated</strong><span>For tank-to-tank mileage, mark the first fill as Full tank. Add every later fill, including partial fills, and mark the next full tank. Roadlog divides the distance between those two full-tank readings by all fuel added in that interval. An ending reading calculates a manual single-entry interval instead.</span></div>
     </div>
 
-    <label className="check-row"><input type="checkbox" checked={Boolean(form.fullTank)} onChange={e => set("fullTank", e.target.checked)} /><span>Full tank fill<small className="field-hint">Use this when the tank is filled completely. Needed for tank-to-tank mileage.</small></span></label>
+    <label className="check-row"><input type="checkbox" checked={Boolean(form.fullTank)} onChange={e => set("fullTank", e.target.checked)} /><span>{electric ? "Full charge" : "Full tank fill"}<small className="field-hint">Mark a full tank or 100% charge to calculate interval efficiency.</small></span></label>
     <label>Notes<textarea rows="2" value={form.note} onChange={e => set("note", e.target.value)} placeholder="Optional details" /></label>
     {formError && <div className="form-error" role="alert"><AlertCircle size={15}/>{formError}</div>}
     <div className="modal-actions"><button type="button" className="button button-quiet" onClick={onClose}>Cancel</button><button className="button button-primary"><Check size={16}/>{initial ? "Save changes" : "Save fuel entry"}</button></div>
@@ -151,7 +160,7 @@ export function CustomSelect({ value, onChange, options, label, placeholder = "S
   </div>;
 }
 
-export function ServiceForm({ initial, onSave, onClose }) {
+export function ServiceForm({ initial, onSave, onClose, saving = false }) {
   const legacy = initial?.items && !initial?.workItems && !initial?.partsItems
     ? String(initial.items).split(",").map(x => x.trim()).filter(Boolean) : [];
   const defaults = {
@@ -276,7 +285,7 @@ export function ServiceForm({ initial, onSave, onClose }) {
       <label>Service notes<textarea rows="3" value={form.note || ""} onChange={e => set("note", e.target.value)} placeholder="Observations, warranty details or advice from the mechanic..."/></label>
     </section>
     {error && <div className="form-error" role="alert">{error}</div>}
-    <div className="modal-actions"><button type="button" className="button button-quiet" onClick={onClose}>Cancel</button><button type="submit" className="button button-primary"><Check size={16}/> Save service record</button></div>
+    <div className="modal-actions"><button type="button" className="button button-quiet" onClick={onClose}>Cancel</button><button type="submit" className="button button-primary" disabled={saving}><Check size={16}/> {saving ? "Uploading invoice…" : "Save service record"}</button></div>
   </form>;
 }
 
@@ -303,7 +312,7 @@ export function MileageChart({ rows }) {
   const data = valid.slice(-8), max = Math.max(10, ...data.map(d => d.mileage)) * 1.18;
   const points = data.map((d, i) => ({ x: 36 + i * 560 / Math.max(data.length - 1, 1), y: 148 - d.mileage / max * 112, ...d }));
   const path = points.map((p, i) => `${i ? "L" : "M"} ${p.x} ${p.y}`).join(" ");
-  return <div className="chart-wrap"><svg viewBox="0 0 620 190" role="img" aria-label="Mileage trend chart">{[36,92,148].map(y => <line key={y} x1="36" x2="596" y1={y} y2={y} className="chart-grid"/>)}<path d={path} className="chart-line"/>{points.map(p => <g key={p.id}><circle cx={p.x} cy={p.y} r="4" className="chart-dot"/><text x={p.x} y="174" textAnchor="middle" className="chart-label">{dateLabel(p.date).slice(0,6)}</text><title>{number(p.mileage,2)} km/L</title></g>)}</svg><div className="chart-foot"><span>Calculated mileage per fill</span><strong>{number(valid.at(-1).mileage,2)} km/L latest</strong></div></div>;
+  return <div className="chart-wrap"><svg viewBox="0 0 620 190" role="img" aria-label="Mileage trend chart">{[36,92,148].map(y => <line key={y} x1="36" x2="596" y1={y} y2={y} className="chart-grid"/>)}<path d={path} className="chart-line"/>{points.map(p => <g key={p.id}><circle cx={p.x} cy={p.y} r="4" className="chart-dot"/><text x={p.x} y="174" textAnchor="middle" className="chart-label">{dateLabel(p.date).slice(0,6)}</text><title>{number(p.mileage,2)} {p.mileageUnit || "km/L"}</title></g>)}</svg><div className="chart-foot"><span>Calculated mileage per fill</span><strong>{number(valid.at(-1).mileage,2)} {valid.at(-1).mileageUnit || "km/L"} latest</strong></div></div>;
 }
 export function EmptyState({ title, detail }) { return <div className="empty-state"><div className="empty-icon"><Wrench size={22}/></div><strong>{title}</strong><p>{detail}</p></div>; }
 export function FuelSpendChart({ rows }) {
@@ -321,7 +330,7 @@ export function FuelSpendChart({ rows }) {
 
 export function FuelTable({ rows, onEdit, onDelete }) {
   if (!rows.length) return <EmptyState title="No fuel entries found" detail="Add a fill-up to start calculating your mileage."/>;
-  return <div className="table-scroll"><table className="data-table"><thead><tr><th>DATE</th><th>FILLED AT</th><th>END READING / INTERVAL</th><th>FUEL</th><th>AMOUNT</th><th>DISTANCE</th><th>MILEAGE</th><th>TYPE</th><th></th></tr></thead><tbody>{rows.map(r => <tr key={r.id}><td className="date-cell">{dateLabel(r.date)}{r.station && <small>{r.station}</small>}{r.note && <small>{r.note}</small>}</td><td>{Number(r.filledAtKm ?? r.odometer).toLocaleString("en-IN")} km</td><td>{r.manualEndReading && r.goTillKm != null ? `${Number(r.goTillKm).toLocaleString("en-IN")} km` : r.calculationStatus === "calculated" && r.calculationMethod === "tank-to-tank" ? "Full-tank close" : r.calculationStatus === "baseline" ? "Baseline" : "—"}</td><td>{number(r.litres,3)} L<small>{currency(r.pricePerLitre)}/L</small></td><td className="amount-cell">{currency(r.amount)}</td><td>{r.distance != null ? `${number(r.distance,0)} km` : "—"}</td><td>{r.mileage != null ? <strong className="mileage-value">{number(r.mileage,2)} km/L</strong> : <span className="muted">{r.calculationStatus === "baseline" ? "Starting point" : r.calculationStatus === "pending" ? "Waiting for next full tank" : r.calculationStatus === "needs-baseline" ? "Needs full-tank baseline" : "Check readings"}</span>}</td><td><span className={`type-tag ${r.fullTank ? "tag-full" : ""}`}>{r.manualEndReading && r.goTillKm != null ? "Manual" : r.fullTank ? "Full tank" : "Partial"}</span></td><td><div className="row-actions"><button className="icon-button" onClick={() => onEdit(r)} aria-label="Edit entry"><Pencil size={15}/></button><button className="icon-button danger" onClick={() => onDelete(r.id)} aria-label="Delete entry"><Trash2 size={15}/></button></div></td></tr>)}</tbody></table></div>;
+  return <div className="table-scroll"><table className="data-table"><thead><tr><th>DATE</th><th>FILLED AT</th><th>END READING / INTERVAL</th><th>FUEL</th><th>AMOUNT</th><th>DISTANCE</th><th>MILEAGE</th><th>TYPE</th><th></th></tr></thead><tbody>{rows.map(r => <tr key={r.id}><td className="date-cell">{dateLabel(r.date)}{r.station && <small>{r.station}</small>}{r.note && <small>{r.note}</small>}</td><td>{Number(r.filledAtKm ?? r.odometer).toLocaleString("en-IN")} km</td><td>{r.manualEndReading && r.goTillKm != null ? `${Number(r.goTillKm).toLocaleString("en-IN")} km` : r.calculationStatus === "calculated" && r.calculationMethod === "tank-to-tank" ? "Full-tank close" : r.calculationStatus === "baseline" ? "Baseline" : "—"}</td><td>{number(r.fuelQuantity ?? r.litres,3)} {r.quantityUnit || "L"}<small>{currency(r.pricePerUnit ?? r.pricePerLitre)}/{r.quantityUnit || "L"}</small></td><td className="amount-cell">{currency(r.amount)}</td><td>{r.distance != null ? `${number(r.distance,0)} km` : "—"}</td><td>{r.mileage != null ? <strong className="mileage-value">{number(r.mileage,2)} {r.mileageUnit || "km/L"}</strong> : <span className="muted">{r.calculationStatus === "baseline" ? "Starting point" : r.calculationStatus === "pending" ? "Waiting for next full tank" : r.calculationStatus === "needs-baseline" ? "Needs full-tank baseline" : "Check readings"}</span>}</td><td><span className={`type-tag ${r.fullTank ? "tag-full" : ""}`}>{r.manualEndReading && r.goTillKm != null ? "Manual" : r.fullTank ? "Full tank" : "Partial"}</span></td><td><div className="row-actions"><button className="icon-button" onClick={() => onEdit(r)} aria-label="Edit entry"><Pencil size={15}/></button><button className="icon-button danger" onClick={() => onDelete(r.id)} aria-label="Delete entry"><Trash2 size={15}/></button></div></td></tr>)}</tbody></table></div>;
 }
 
 export function MonthlyTrendChart({ fuelEntries }) {
@@ -333,6 +342,76 @@ export function MonthlyTrendChart({ fuelEntries }) {
   const path=pts.map((p,i)=>`${i?"L":"M"} ${p.x} ${p.y}`).join(" ");
   return <div className="data-chart"><svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Monthly fuel expenditure line chart"><defs><linearGradient id="roadlogLineFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="var(--chart-line)" stopOpacity=".20"/><stop offset="100%" stopColor="var(--chart-line)" stopOpacity="0"/></linearGradient></defs>{[0,1,2,3].map(i=><line key={i} x1={pad} x2={w-pad} y1={pad+i*(h-2*pad)/3} y2={pad+i*(h-2*pad)/3} className="data-chart-grid"/>)}<path d={`${path} L ${pts.at(-1).x} ${h-pad} L ${pts[0].x} ${h-pad} Z`} fill="url(#roadlogLineFill)"/><path d={path} className="data-chart-line"/>{pts.map((p,i)=><g key={months[i]}><circle cx={p.x} cy={p.y} r="4" className="data-chart-point"/><text x={p.x} y={h-4} textAnchor="middle" className="data-chart-label">{new Date(`${months[i]}-01T00:00:00`).toLocaleDateString("en-IN",{month:"short"})}</text></g>)}</svg><div className="chart-legend"><span><i className="legend-dot line-dot"/> Fuel spending</span><strong>{currency(values.reduce((a,b)=>a+b,0))} total</strong></div></div>;
 }
+
+export function DailyTrends({ fuelEntries, serviceEntries = [], startingOdometer = null, fuelType = "Petrol" }) {
+  const [days, setDays] = useState("14");
+  const unit = fuelType === "Electric" ? "kWh" : fuelType === "CNG" ? "kg" : "L";
+  const fuelByDate = fuelEntries.reduce((acc, entry) => {
+    if (!entry.date) return acc;
+    const current = acc[entry.date] || { quantity: 0, spend: 0, fills: 0 };
+    current.quantity += Number(entry.fuelQuantity ?? entry.litres ?? 0) || 0;
+    current.spend += Number(entry.amount || 0) || 0;
+    current.fills += 1;
+    acc[entry.date] = current;
+    return acc;
+  }, {});
+
+  // Daily distance is derived only from consecutive recorded odometer readings.
+  // The delta is assigned to the date of the newer reading; unrecorded days are not inferred.
+  const readings = [
+    ...fuelEntries.map(x => ({ date: x.date, odo: Number(x.goTillKm ?? x.filledAtKm ?? x.odometer) })),
+    ...serviceEntries.map(x => ({ date: x.date, odo: Number(x.odometer) }))
+  ].filter(x => x.date && Number.isFinite(x.odo) && x.odo >= 0)
+    .sort((a,b) => a.date.localeCompare(b.date) || a.odo-b.odo);
+  const dailyDistance = {};
+  const byDate = readings.reduce((acc, x) => { acc[x.date] = Math.max(acc[x.date] ?? -Infinity, x.odo); return acc; }, {});
+  const datedReadings = Object.entries(byDate).sort(([a],[b]) => a.localeCompare(b));
+  let previous = Number.isFinite(Number(startingOdometer)) && startingOdometer !== null ? Number(startingOdometer) : null;
+  datedReadings.forEach(([date, odo]) => {
+    if (previous !== null && odo >= previous) dailyDistance[date] = odo - previous;
+    previous = odo;
+  });
+
+  const allDates = [...Object.keys(fuelByDate), ...Object.keys(dailyDistance)].sort();
+  const endDate = allDates.length ? (allDates.at(-1) > today() ? allDates.at(-1) : today()) : today();
+  const count = Number(days);
+  const dates = Array.from({ length: count }, (_, i) => {
+    const d = new Date(`${endDate}T12:00:00`);
+    d.setDate(d.getDate() - (count - 1 - i));
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  });
+  const fuel = dates.map(date => ({ date, ...(fuelByDate[date] || { quantity: 0, spend: 0, fills: 0 }) }));
+  const running = dates.map(date => ({ date, distance: dailyDistance[date] ?? null }));
+  const fuelMax = Math.max(1, ...fuel.map(x => x.quantity));
+  const distanceMax = Math.max(1, ...running.map(x => x.distance ?? 0));
+  const fuelTotal = fuel.reduce((sum,x)=>sum+x.quantity,0);
+  const spendTotal = fuel.reduce((sum,x)=>sum+x.spend,0);
+  const distanceTotal = running.reduce((sum,x)=>sum+(x.distance ?? 0),0);
+  const hasFuel = fuel.some(x => x.fills > 0);
+  const hasDistance = running.some(x => x.distance !== null);
+  const label = date => new Date(`${date}T12:00:00`).toLocaleDateString("en-IN", { day:"numeric", month:"short" });
+  return <section className="daily-trends-section" aria-label="Daily fuel and running trends">
+    <div className="daily-trends-heading"><div><span className="dashboard-section-kicker">DAY-BY-DAY ANALYTICS</span><h2>Daily fuel & running trends</h2><p>See how much fuel you added and how far the vehicle travelled.</p></div>
+      <label className="daily-range-control"><span>Period</span><select value={days} onChange={e=>setDays(e.target.value)} aria-label="Daily trend period"><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option></select></label>
+    </div>
+    <div className="daily-trends-grid">
+      <article className="panel daily-trend-card">
+        <div className="daily-trend-card-head"><div className="daily-trend-title"><span className="daily-trend-icon fuel-trend-icon"><Fuel size={17}/></span><div><h3>Daily fuel trend</h3><p>Fuel added per day · {unit}</p></div></div><span className="daily-trend-period">{days} DAYS</span></div>
+        <div className="daily-trend-summary"><strong>{number(fuelTotal,2)} {unit}</strong><span>{currency(spendTotal)} spent</span></div>
+        {hasFuel ? <div className="daily-bars" style={{gridTemplateColumns:`repeat(${count},minmax(0,1fr))`}} role="img" aria-label={`Daily fuel quantity over the last ${days} days`}>{fuel.map((item,index)=><div className="daily-bar-column" key={item.date} title={`${label(item.date)}: ${number(item.quantity,2)} ${unit}; ${currency(item.spend)}`}><div className="daily-bar-track"><i className="daily-bar fuel-daily-bar" style={{height:`${item.quantity ? Math.max(4,item.quantity/fuelMax*100) : 0}%`}}/></div><span className={count > 14 && index % 3 !== 0 ? "daily-date-hidden" : ""}>{label(item.date).split(" ")[0]}</span></div>)}</div> : <div className="daily-trend-empty"><Fuel size={22}/><strong>No fuel activity in this period</strong><span>Add a fuel entry to see your daily fuel trend.</span></div>}
+        <div className="daily-trend-foot"><span><i className="daily-legend fuel-legend"/> Fuel quantity</span><span>Bar height = daily quantity</span></div>
+      </article>
+      <article className="panel daily-trend-card">
+        <div className="daily-trend-card-head"><div className="daily-trend-title"><span className="daily-trend-icon distance-trend-icon"><Activity size={17}/></span><div><h3>Daily running trend</h3><p>Distance recorded per day · km</p></div></div><span className="daily-trend-period">{days} DAYS</span></div>
+        <div className="daily-trend-summary"><strong>{number(distanceTotal,1)} km</strong><span>from recorded odometer changes</span></div>
+        {hasDistance ? <div className="daily-bars" style={{gridTemplateColumns:`repeat(${count},minmax(0,1fr))`}} role="img" aria-label={`Daily distance based on odometer readings over the last ${days} days`}>{running.map((item,index)=><div className="daily-bar-column" key={item.date} title={`${label(item.date)}: ${item.distance === null ? "No odometer reading" : `${number(item.distance,1)} km`}`}><div className="daily-bar-track"><i className="daily-bar distance-daily-bar" style={{height:item.distance === null || item.distance === 0 ? 0 : `${Math.max(4,item.distance/distanceMax*100)}%`}}/></div><span className={count > 14 && index % 3 !== 0 ? "daily-date-hidden" : ""}>{label(item.date).split(" ")[0]}</span></div>)}</div> : <div className="daily-trend-empty"><Gauge size={22}/><strong>Not enough odometer readings</strong><span>Add readings on different dates to calculate daily distance.</span></div>}
+        <div className="daily-trend-foot"><span><i className="daily-legend distance-legend"/> Distance travelled</span><span>Only recorded readings are used</span></div>
+      </article>
+    </div>
+    <p className="daily-trends-note"><Activity size={13}/> Daily distance is the difference between consecutive dated odometer readings. Days without a reading are not assumed to be zero.</p>
+  </section>;
+}
+
 export function IncomeExpenseChart({ transactions }) {
   const income=transactions.filter(x=>x.type==="Income").reduce((s,x)=>s+Number(x.amount||0),0);
   const expense=transactions.filter(x=>x.type==="Expense").reduce((s,x)=>s+Number(x.amount||0),0);

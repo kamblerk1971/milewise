@@ -29,7 +29,7 @@ On Windows PowerShell, use `Copy-Item .env.example .env` instead of `cp`. Fill `
 6. If invoice attachments are needed, enable Firebase Storage and publish `storage.rules` in Storage Rules.
 7. Add the same `VITE_FIREBASE_*` values as GitHub Actions repository secrets before deploying with GitHub Pages.
 
-Database rules restrict reads and writes to the authenticated user's own UID. The Milewise root also has collection-size checks and requires revision metadata. Storage rules restrict invoice files to the authenticated user's own service-record path, a maximum of 10 MB, and PDF/JPEG/PNG/GIF/WebP content types.
+Database rules restrict reads and writes to the signed-in, email-verified user's own Roadlog node. Per-collection record ceilings and exact revision increments are enforced server-side. Storage rules restrict invoice files to the authenticated user's own service-record path, a maximum of 10 MB, and PDF/JPEG/PNG/GIF/WebP content types.
 
 The browser checks invoice file signatures before upload as a usability safeguard. Firebase Storage rules validate the declared content type and size; they cannot independently inspect the actual bytes of an uploaded file. For higher-assurance file scanning, use a trusted backend or Cloud Function to inspect uploads.
 
@@ -78,7 +78,7 @@ The dashboard distinguishes tracked distance from completed mileage intervals. A
 
 - Milewise keeps a per-account browser cache so records remain viewable when the database is unavailable.
 - A failed initial cloud read does **not** enable cloud writes. This prevents an empty or stale offline cache from replacing cloud data before a successful read.
-- Cloud writes use a transaction with a revision check. If another browser/device has changed the dataset since the current client last read it, Milewise blocks the stale write and shows **Conflict · reload required**. Use **Reload cloud copy** to discard the local unsynced state and load the latest cloud version.
+- Cloud writes use a serialized latest-snapshot queue, monotonically increasing revisions and per-write client IDs. The local cache persists its dirty flag and base revision. If another browser/device advances the cloud revision while local edits are pending, Milewise offers **Keep local edits** or **Keep cloud copy** rather than silently discarding either version.
 - Revision checks prevent silent stale-client overwrites; they do not perform field-level automatic merging. Export backups regularly when editing from multiple devices.
 - Soft-deleting a service record preserves its attachment. Permanent deletion and Empty Trash attempt to delete associated Storage objects. Failed attachment cleanup is logged and does not block record deletion.
 - JSON restore validates the original structure, record IDs, duplicate IDs, vehicle references, numeric values and file size before replacing the current dataset. Import replaces the account dataset; download a backup first.
@@ -93,23 +93,34 @@ Open **Settings → Backup & restore** to download a full JSON backup, including
 ```text
 src/
 ├── controllers/
-│   └── useAuthController.js   # Firebase auth session lifecycle
+│   └── useAuthController.js
+├── hooks/
+│   └── useRoadlogSync.js
 ├── models/
-│   ├── roadlogModel.js        # Domain data, normalization and mileage calculations
-│   └── validation.js          # Backup, CSV and invoice-file validation helpers
+│   ├── roadlogModel.js
+│   ├── recurringDates.js
+│   └── validation.js
 ├── services/
-│   └── roadlogRepository.js   # Revision-guarded Firebase Realtime Database access
+│   ├── roadlogRepository.js
+│   ├── syncQueue.js
+│   ├── accountService.js
+│   ├── attachmentCleanup.js
+│   └── notificationService.js
 ├── views/
-│   ├── components.jsx         # Reusable forms, charts and UI components
-│   ├── LandingPage.jsx        # Public marketing page and onboarding entry point
-│   └── LandingPage.css        # Responsive landing page design
-├── App.jsx                    # Application composition and page workflows
-├── App.css                    # Application styles and auth shell
-├── firebase.js                # Firebase client initialization
-└── main.jsx                   # React entry point
+│   ├── AuthScreen.jsx
+│   ├── VerifyEmailScreen.jsx
+│   ├── FirebaseSetupScreen.jsx
+│   ├── components.jsx
+│   └── LandingPage.jsx
+├── App.jsx
+├── firebase.js
+└── main.jsx
+
+functions/
+└── index.js
 ```
 
-`App.jsx` remains the top-level application composition layer. Domain and validation logic are separated into model modules, and cloud persistence is isolated in the repository service. Further feature-level extraction can be done incrementally without changing the stored data format.
+The existing state-driven workspace navigation is retained to avoid changing routes or bookmarks. Authentication, setup and landing screens are lazy-loaded; sync, recurring dates, backup validation, notification and account lifecycle logic are extracted into focused modules. The signed-in workspace still has a large composition component and can be split into feature-specific page components in a future refactor without changing the persisted data model.
 
 ## Data migration
 
@@ -118,3 +129,31 @@ The application retains existing vehicle, fuel, service, transaction, reminder a
 
 The signed-in workspace includes a responsive dashboard with grouped sidebar navigation, active-vehicle context, quick fuel and maintenance actions, running-cost metrics, mileage charts, and prediction summaries. The dashboard hero uses a remotely hosted Unsplash photograph; an internet connection is required to load that image.
 "# milewise" 
+
+
+## Security hardening and deployment
+
+- Realtime Database access is limited to `users/{uid}/roadlog`; parent user nodes are not writable. Rules require a verified email and a revision that advances by exactly one. `numChildren()` **is supported** by Realtime Database Rules; it is retained for server-enforced per-collection record-count limits. Empty collections are optional because RTDB omits empty nodes.
+- Firebase App Check is initialized when `VITE_FIREBASE_APP_CHECK_SITE_KEY` is configured. Create a reCAPTCHA v3 site key, set it locally and as a GitHub Actions secret, then enable/enforce App Check for Realtime Database, Storage and Authentication in Firebase Console. Client initialization alone does not enforce App Check.
+- New registrations send an email verification message. Database and Storage rules also require `auth.token.email_verified == true`.
+- Backup imports validate top-level and record fields, required names/dates, value types, lengths, IDs, references and numeric ranges. Attachment URLs and paths are stripped unless the attachment path belongs to the signed-in user's Storage folder.
+- Account deletion reauthenticates with the password and calls the `deleteMyAccount` callable Cloud Function. The Admin SDK removes the user's invoice attachment tree, Realtime Database node and Firebase Auth user; the browser is not granted permission to delete the parent `/users/{uid}` node. Sign-out warns before discarding unsynced cached edits.
+- A restrictive CSP is provided in `index.html`. GitHub Pages does not support custom response headers on the default static hosting path; for stronger CSP deployment, use a hosting platform or CDN that can set HTTP response headers. Review the policy if adding new external assets.
+- RTDB rules enforce record-count ceilings. For stronger per-account storage byte quotas, rate limits and abuse controls, add a trusted Cloud Function / backend that validates upload metadata and account usage; never trust client-reported usage. Firebase Storage Rules can enforce per-file size and path ownership but do not provide a reliable aggregate per-user byte quota.
+
+## Tests
+
+`npm test` runs local model, validation, recurring-date and write-queue tests. The GitHub Pages workflow additionally installs Firebase Emulator tooling and runs `npm run test:ci`, which starts the Realtime Database emulator and verifies owner isolation, verified-email access and revision rules before building and deploying.
+
+### Deploying account deletion
+
+The account deletion action requires deploying the included Cloud Function:
+
+```bash
+cd functions
+npm install
+cd ..
+firebase deploy --only functions:deleteMyAccount
+```
+
+Deploy the function to the same Firebase project used by the web app. The function enforces App Check, so configure the reCAPTCHA v3 site key and enable App Check enforcement before relying on this action.

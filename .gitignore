@@ -4,3 +4,6 @@
 !.env.example
 node_modules
 dist
+.firebase
+functions/node_modules
+.runtimeconfig.json

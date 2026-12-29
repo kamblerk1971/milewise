@@ -2,9 +2,12 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
     match /users/{userId}/roadlog/vehicles/{vehicleId}/service/{serviceId}/{fileName} {
-      allow read: if request.auth != null && request.auth.uid == userId;
+      allow read: if request.auth != null
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true;
       allow create, update: if request.auth != null
         && request.auth.uid == userId
+        && request.auth.token.email_verified == true
         && request.resource != null
         && request.resource.size > 0
         && request.resource.size <= 10 * 1024 * 1024
@@ -15,7 +18,9 @@ service firebase.storage {
           || request.resource.contentType == 'image/gif'
           || request.resource.contentType == 'image/webp'
         );
-      allow delete: if request.auth != null && request.auth.uid == userId;
+      allow delete: if request.auth != null
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true;
     }
   }
 }

@@ -72,8 +72,10 @@ export function mileageRows(entries) {
     const filledAtKm = Number(x.filledAtKm ?? x.odometer ?? 0);
     const amount = Number(x.amount || 0);
     const pricePerLitre = Number(x.pricePerLitre || 0);
-    const storedLitres = Number(x.litres || 0);
-    const litres = storedLitres > 0 ? storedLitres : (amount > 0 && pricePerLitre > 0 ? amount / pricePerLitre : 0);
+    const storedQuantity = Number(x.fuelQuantity ?? x.litres ?? 0);
+    const unitPrice = Number(x.pricePerUnit ?? x.pricePerLitre ?? 0);
+    const quantity = storedQuantity > 0 ? storedQuantity : (amount > 0 && unitPrice > 0 ? amount / unitPrice : 0);
+    const quantityUnit = x.quantityUnit || "L";
     const rawEnd = x.goTillKm;
     const goTillKm = rawEnd === "" || rawEnd == null ? null : Number(rawEnd);
     return {
@@ -81,7 +83,9 @@ export function mileageRows(entries) {
       odometer: filledAtKm,
       filledAtKm,
       goTillKm: Number.isFinite(goTillKm) ? goTillKm : null,
-      litres,
+      litres: quantity,
+      fuelQuantity: quantity,
+      quantityUnit,
       amount
     };
   }).sort((a, b) =>
@@ -116,8 +120,13 @@ export function mileageRows(entries) {
   let intervalEntries = 0;
 
   return sorted.map(entry => {
+    if (anchor && entry.quantityUnit && anchor.quantityUnit && entry.quantityUnit !== anchor.quantityUnit) {
+      anchor = null; intervalLitres = 0; intervalEntries = 0;
+    }
     const base = {
       ...entry,
+      quantityUnit: entry.quantityUnit || "L",
+      mileageUnit: entry.quantityUnit === "kWh" ? "km/kWh" : entry.quantityUnit === "kg" ? "km/kg" : "km/L",
       distance: null,
       mileage: null,
       intervalLitres: null,
@@ -130,15 +139,15 @@ export function mileageRows(entries) {
     // It ends the previous tank-to-tank sequence to avoid double-counting fuel.
     if (entry.goTillKm != null) {
       const distance = entry.goTillKm - entry.filledAtKm;
-      const valid = Number.isFinite(distance) && distance > 0 && entry.litres > 0;
+      const valid = Number.isFinite(distance) && distance > 0 && entry.fuelQuantity > 0;
       anchor = null;
       intervalLitres = 0;
       intervalEntries = 0;
       return {
         ...base,
         distance: valid ? distance : null,
-        mileage: valid ? distance / entry.litres : null,
-        intervalLitres: valid ? entry.litres : null,
+        mileage: valid ? distance / entry.fuelQuantity : null,
+        intervalLitres: valid ? entry.fuelQuantity : null,
         intervalEntries: valid ? 1 : 0,
         calculationStatus: valid ? "calculated" : "invalid",
         calculationMethod: valid ? "manual-reading" : null
@@ -154,7 +163,7 @@ export function mileageRows(entries) {
       }
 
       const distance = entry.filledAtKm - anchor.filledAtKm;
-      const fuelUsed = intervalLitres + entry.litres;
+      const fuelUsed = intervalLitres + entry.fuelQuantity;
       const valid = distance > 0 && fuelUsed > 0 && Number.isFinite(distance / fuelUsed);
       const result = {
         ...base,
@@ -175,7 +184,7 @@ export function mileageRows(entries) {
     }
 
     if (anchor) {
-      intervalLitres += entry.litres;
+      intervalLitres += entry.fuelQuantity;
       intervalEntries += 1;
       return { ...base, calculationStatus: "pending", calculationMethod: "tank-to-tank" };
     }
@@ -198,10 +207,10 @@ export function buildVehicleInsights({ rows = [], fuelEntries = [], vehicle = nu
   const recentFuel = recentCompleted.reduce((sum, r) => sum + Number(r.intervalLitres), 0);
   const recentMileage = recentFuel > 0 ? recentDistance / recentFuel : averageMileage;
   const totalFuelSpend = asArray(fuelEntries).reduce((sum, r) => sum + Math.max(0, Number(r.amount) || 0), 0);
-  const totalLitresRecorded = asArray(fuelEntries).reduce((sum, r) => sum + Math.max(0, Number(r.litres) || 0), 0);
+  const totalLitresRecorded = asArray(fuelEntries).reduce((sum, r) => sum + Math.max(0, Number(r.fuelQuantity ?? r.litres) || 0), 0);
   const averageFuelPrice = totalLitresRecorded > 0 ? totalFuelSpend / totalLitresRecorded : 0;
-  const tankCapacity = Math.max(0, Number(vehicle?.tankCapacity) || 0);
-  const estimatedFullTankRange = recentMileage > 0 && tankCapacity > 0 ? recentMileage * tankCapacity : 0;
+  const capacity = Math.max(0, Number(vehicle?.fuelType === "Electric" ? vehicle?.batteryCapacity : vehicle?.tankCapacity) || 0);
+  const estimatedFullTankRange = recentMileage > 0 && capacity > 0 ? recentMileage * capacity : 0;
   const costPer100Km = recentMileage > 0 && averageFuelPrice > 0 ? (100 / recentMileage) * averageFuelPrice : 0;
 
   const todayDate = new Date(`${today()}T00:00:00`);
@@ -233,7 +242,7 @@ export function buildVehicleInsights({ rows = [], fuelEntries = [], vehicle = nu
     monthlySpendBasis,
     latestOdo: Math.max(0, Number(latestOdo) || 0),
     predictionReady: completed.length >= 2 && recentMileage > 0,
-    rangeReady: completed.length >= 1 && recentMileage > 0 && tankCapacity > 0,
+    rangeReady: completed.length >= 1 && recentMileage > 0 && capacity > 0,
     spendPredictionReady: monthlySpendBasis >= 14 && monthlyFuelSpend > 0
   };
 }
