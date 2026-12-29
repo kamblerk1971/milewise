@@ -2321,3 +2321,67 @@ html[data-roadlog-theme="dark"] .roadlog-layout .auth-submit {
   }
   .roadlog-layout .mw-reveal:not(.mw-in-view) { opacity: 1; transform: none; }
 }
+
+/* Milewise dashboard refinement — information hierarchy, chart clarity and responsive rhythm */
+.roadlog-layout .main-content{max-width:1680px;margin-inline:auto;padding-top:30px;padding-bottom:42px}
+.roadlog-layout .page-heading{align-items:center;margin-bottom:22px}
+.roadlog-layout .page-heading h1{font-size:clamp(25px,2.4vw,34px);letter-spacing:-1.1px}
+.roadlog-layout .page-heading p{font-size:13px;line-height:1.55}
+.roadlog-layout .overview-hero{position:relative;overflow:hidden;min-height:218px;padding:30px 32px;border:1px solid color-mix(in srgb,var(--accent) 22%,transparent);border-radius:20px;background:linear-gradient(118deg,color-mix(in srgb,var(--accent) 14%,var(--surface)) 0%,var(--surface) 65%);box-shadow:0 14px 36px rgba(20,35,50,.07)}
+.roadlog-layout .overview-hero::after{content:"";position:absolute;width:270px;height:270px;right:8%;top:-150px;border-radius:50%;border:1px solid color-mix(in srgb,var(--accent) 17%,transparent);box-shadow:0 0 0 30px color-mix(in srgb,var(--accent) 4%,transparent),0 0 0 60px color-mix(in srgb,var(--accent) 3%,transparent);pointer-events:none}
+.roadlog-layout .overview-hero h2{font-size:clamp(26px,3vw,38px);letter-spacing:-1.2px;margin:10px 0 5px}
+.roadlog-layout .overview-hero-reading strong{font-size:clamp(30px,3.5vw,43px);font-variant-numeric:tabular-nums}
+.roadlog-layout .overview-hero-actions{z-index:1;gap:10px}
+.roadlog-layout .hero-action-primary,.roadlog-layout .hero-action-secondary{min-height:44px;border-radius:11px;font-weight:700}
+.roadlog-layout .dashboard-section-intro{align-items:flex-end;margin:30px 0 14px}
+.roadlog-layout .dashboard-section-intro h2{font-size:20px;letter-spacing:-.45px}
+.roadlog-layout .dashboard-section-intro p{font-size:12px;line-height:1.5}
+.roadlog-layout .stats-grid{gap:13px;margin-bottom:20px}
+.roadlog-layout .stat-card{position:relative;overflow:hidden;min-height:142px;padding:19px;border-radius:15px!important;transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease}
+.roadlog-layout .stat-card::after{content:"";position:absolute;width:82px;height:82px;right:-32px;bottom:-42px;border-radius:50%;background:var(--accent-soft);opacity:.8}
+.roadlog-layout .stat-card:hover{transform:translateY(-3px);border-color:color-mix(in srgb,var(--accent) 35%,var(--border-color));box-shadow:0 12px 28px rgba(20,35,50,.08)}
+.roadlog-layout .stat-top{position:relative;z-index:1;letter-spacing:.055em;font-size:10px;font-weight:800}
+.roadlog-layout .stat-top svg{color:var(--accent)}
+.roadlog-layout .stat-value{position:relative;z-index:1;margin:15px 0 6px;font-size:clamp(21px,2vw,27px);letter-spacing:-.7px;font-variant-numeric:tabular-nums}
+.roadlog-layout .stat-detail{position:relative;z-index:1;max-width:95%;font-size:11px;line-height:1.45}
+.roadlog-layout .insights-grid{gap:15px;margin-bottom:16px}
+.roadlog-layout .panel{border-radius:16px;padding:21px;box-shadow:0 3px 14px rgba(20,35,50,.035)}
+.roadlog-layout .panel-heading{margin-bottom:18px}
+.roadlog-layout .panel-heading h2{font-size:15px;letter-spacing:-.2px}
+.roadlog-layout .panel-heading p{font-size:11px;line-height:1.5}
+.roadlog-layout .insight-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}
+.roadlog-layout .insight-metrics>div{padding:12px 0;border-bottom:1px solid var(--border-color)}
+.roadlog-layout .insight-metrics>div span,.roadlog-layout .prediction-item>span{font-size:10px;letter-spacing:.035em}
+.roadlog-layout .insight-metrics>div strong{font-size:13px;font-variant-numeric:tabular-nums}
+.roadlog-layout .prediction-list{gap:0}
+.roadlog-layout .prediction-item{padding:12px 0;border-bottom:1px solid var(--border-color)}
+.roadlog-layout .prediction-item strong{font-size:18px;letter-spacing:-.3px;font-variant-numeric:tabular-nums}
+.roadlog-layout .prediction-item small{font-size:10px;line-height:1.5}
+.roadlog-layout .prediction-confidence{margin-top:13px;border-radius:10px;padding:10px 12px;font-size:11px;line-height:1.5}
+.roadlog-layout .overview-grid,.roadlog-layout .dashboard-chart-grid{gap:15px;margin-bottom:16px}
+.roadlog-layout .mileage-panel,.roadlog-layout .chart-panel{min-height:300px}
+.roadlog-layout .chart-wrap,.roadlog-layout .data-chart{padding-top:4px}
+.roadlog-layout .chart-wrap svg,.roadlog-layout .data-chart svg{display:block;width:100%;height:auto;max-height:220px;overflow:visible}
+.roadlog-layout .chart-grid,.roadlog-layout .data-chart-grid{stroke:var(--border-color);stroke-dasharray:3 5;stroke-width:1}
+.roadlog-layout .chart-label,.roadlog-layout .data-chart-label{fill:var(--text-muted);font-size:10px}
+.roadlog-layout .chart-line,.roadlog-layout .data-chart-line{stroke:var(--accent);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;fill:none}
+.roadlog-layout .chart-dot,.roadlog-layout .data-chart-point{fill:var(--surface);stroke:var(--accent);stroke-width:2.5}
+.roadlog-layout .chart-foot,.roadlog-layout .chart-legend{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border-color);font-size:11px;color:var(--text-muted)}
+.roadlog-layout .chart-foot strong,.roadlog-layout .chart-legend strong{color:var(--text);font-size:12px;font-variant-numeric:tabular-nums}
+.roadlog-layout .spend-chart{gap:15px;padding:5px 0}
+.roadlog-layout .spend-bar-row{display:grid;grid-template-columns:54px minmax(60px,1fr) minmax(70px,auto);align-items:center;gap:12px}
+.roadlog-layout .spend-bar-row>span{font-size:11px;color:var(--text-muted)}
+.roadlog-layout .spend-track,.roadlog-layout .income-chart-track{height:10px;border-radius:99px;background:var(--surface-muted);overflow:hidden}
+.roadlog-layout .spend-bar{height:100%;min-width:3px;border-radius:99px;background:linear-gradient(90deg,var(--accent),color-mix(in srgb,var(--accent) 65%,white));transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.roadlog-layout .spend-bar-row strong{font-size:11px;text-align:right;font-variant-numeric:tabular-nums}
+.roadlog-layout .vehicle-panel .vehicle-name{font-size:22px;letter-spacing:-.5px}
+.roadlog-layout .vehicle-data{gap:0}
+.roadlog-layout .vehicle-data>div{padding:11px 0;border-bottom:1px solid var(--border-color)}
+.roadlog-layout .spend-overview{margin-bottom:16px}
+.roadlog-layout .table-panel{overflow:hidden}
+.roadlog-layout .data-table th{font-size:9px;letter-spacing:.07em}
+.roadlog-layout .data-table td{font-size:11px}
+.roadlog-layout .chart-empty{min-height:190px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:22px;text-align:center;color:var(--text-muted);font-size:12px;line-height:1.5}
+@media(max-width:1100px){.roadlog-layout .stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.roadlog-layout .overview-hero{padding:25px}.roadlog-layout .dashboard-chart-grid{grid-template-columns:1fr}}
+@media(max-width:700px){.roadlog-layout .main-content{padding:20px 13px 30px}.roadlog-layout .overview-hero{padding:21px 18px;min-height:unset;border-radius:15px}.roadlog-layout .overview-hero-actions{align-items:stretch;width:100%;margin-top:18px}.roadlog-layout .overview-hero-actions button{justify-content:center}.roadlog-layout .dashboard-section-intro{align-items:flex-start;flex-direction:column;gap:8px;margin-top:23px}.roadlog-layout .stats-grid{gap:9px}.roadlog-layout .stat-card{min-height:120px;padding:14px 12px}.roadlog-layout .stat-value{font-size:20px;margin-top:12px}.roadlog-layout .stat-detail{font-size:10px}.roadlog-layout .panel{padding:16px;border-radius:13px}.roadlog-layout .table-panel{padding:0}.roadlog-layout .insight-metrics{grid-template-columns:1fr 1fr;gap:0 12px}.roadlog-layout .spend-bar-row{grid-template-columns:42px minmax(35px,1fr) minmax(62px,auto);gap:8px}.roadlog-layout .chart-foot,.roadlog-layout .chart-legend{align-items:flex-start;flex-direction:column;gap:6px}}
+@media(max-width:390px){.roadlog-layout .stats-grid{grid-template-columns:1fr 1fr}.roadlog-layout .stat-top{font-size:8px}.roadlog-layout .stat-value{font-size:18px}.roadlog-layout .stat-detail{font-size:9px}.roadlog-layout .insight-metrics{grid-template-columns:1fr}.roadlog-layout .overview-hero h2{font-size:25px}}
