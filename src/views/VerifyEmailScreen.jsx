@@ -17,6 +17,7 @@ export default function VerifyEmailScreen({ user }) {
     finally { setBusy(false); }
   };
   const resend = async () => {
+    //a 
     setBusy(true);
     try { await sendEmailVerification(user); setMessage("A new verification email has been sent."); }
     catch (error) { setMessage(error.message); }
