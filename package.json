@@ -6,7 +6,6 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node --test",
     "preview": "vite preview",
     "deploy": "npm run build && gh-pages -d dist",
     "test:emulator": "node scripts/run-emulator-tests.mjs",
