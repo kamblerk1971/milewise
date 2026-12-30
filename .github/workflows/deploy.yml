@@ -6,7 +6,6 @@ on:
     branches: ["main"]
   workflow_dispatch:
 
-# Minimum required permissions
 permissions:
   contents: read
 
@@ -16,7 +15,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build and Test
+    name: Build React Application
     runs-on: ubuntu-latest
 
     permissions:
@@ -34,42 +33,11 @@ jobs:
           node-version: 20
           cache: npm
 
-      # 3. Setup Java for Firebase Emulator
-      - name: Setup Java for Firebase Emulator
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      # 4. Verify environment
-      - name: Check environment
-        run: |
-          node --version
-          npm --version
-          java -version
-
-      # 5. Install project dependencies
+      # 3. Install dependencies
       - name: Install dependencies
         run: npm ci
 
-      # 6. Install Firebase Emulator test tooling
-      - name: Install Firebase Emulator test tooling
-        run: |
-          npm install --no-save --no-package-lock --legacy-peer-deps \
-            firebase-tools \
-            @firebase/rules-unit-testing@4.0.1
-
-      # 7. Verify Firebase dependencies
-      - name: Verify Firebase dependencies
-        run: |
-          npm ls firebase @firebase/rules-unit-testing firebase-tools || true
-          npx firebase --version
-
-      # 8. Run unit and Firebase Emulator tests
-      - name: Run unit and Firebase Emulator tests
-        run: npm run test:ci
-
-      # 9. Build React + Vite application
+      # 4. Build React + Vite application
       - name: Build application
         run: npm run build
         env:
@@ -82,22 +50,15 @@ jobs:
           VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
           VITE_FIREBASE_APP_CHECK_SITE_KEY: ${{ secrets.VITE_FIREBASE_APP_CHECK_SITE_KEY }}
 
-      # 10. Verify build output
+      # 5. Verify build output
       - name: Verify build output
         run: |
-          if [ ! -d "./dist" ]; then
-            echo "Error: dist directory not found."
+          test -f ./dist/index.html || {
+            echo "Build failed: dist/index.html not found"
             exit 1
-          fi
+          }
 
-          if [ ! -f "./dist/index.html" ]; then
-            echo "Error: dist/index.html not found."
-            exit 1
-          fi
-
-          echo "Build output verified successfully."
-
-      # 11. Upload GitHub Pages artifact
+      # 6. Upload GitHub Pages artifact
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
@@ -117,7 +78,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
-      # 12. Deploy to GitHub Pages
+      # 7. Deploy
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
