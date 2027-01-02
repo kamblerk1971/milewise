@@ -157,3 +157,11 @@ firebase deploy --only functions:deleteMyAccount
 ```
 
 Deploy the function to the same Firebase project used by the web app. The function enforces App Check, so configure the reCAPTCHA v3 site key and enable App Check enforcement before relying on this action.
+
+## Smart vehicle-care planner
+
+The Overview now includes a service planner derived from the latest maintenance record's `nextServiceOdometer`. It displays the target reading, current odometer, remaining distance and a progress indicator. The service alert is surfaced 500 km before the target and changes to overdue at/after the target. The Reminders page uses the latest fuel, maintenance and daily-ride odometer readings when evaluating the service threshold.
+
+The Overview checklist also highlights missing insurance/PUC expiry dates and an intentionally open fuel cycle. A fuel cycle without an end reading is treated as pending until the next refill is entered; mileage is not fabricated before that reading exists. The checklist links directly to the relevant vehicle, fuel, report or reminder workflow.
+
+For the service planner to work, enter `Next service odometer` when saving a maintenance record. For example, if the target is 72,000 km, Milewise displays the 71,500 km early-alert threshold.

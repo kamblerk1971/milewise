@@ -18,9 +18,21 @@ import { permanentlyDeleteAccount } from "./services/accountService.js";
 import { useRoadlogSync } from "./hooks/useRoadlogSync.js";
 import ErrorBoundary from "./views/ErrorBoundary.jsx";
 
+function LoadingSkeleton({ label = "Preparing your garage" }) {
+  return <main className="mw-loading-screen" role="status" aria-live="polite" aria-label={label}>
+    <div className="mw-loading-brand"><span className="brand-mark"><Fuel size={19}/></span><span>MILEWISE<small>VEHICLE COMPANION</small></span></div>
+    <div className="mw-loading-content">
+      <div className="mw-loading-heading"><span className="mw-skeleton mw-skeleton-kicker"/><span className="mw-skeleton mw-skeleton-title"/><span className="mw-skeleton mw-skeleton-copy"/></div>
+      <div className="mw-loading-stats">{[0,1,2].map(item => <div className="mw-skeleton-card" key={item}><span className="mw-skeleton mw-skeleton-icon"/><span className="mw-skeleton mw-skeleton-label"/><span className="mw-skeleton mw-skeleton-value"/></div>)}</div>
+      <div className="mw-skeleton-panel"><span className="mw-skeleton mw-skeleton-panel-title"/><span className="mw-skeleton mw-skeleton-line"/><span className="mw-skeleton mw-skeleton-line short"/><span className="mw-skeleton mw-skeleton-line"/></div>
+      <p className="mw-loading-caption"><span className="mw-loading-dot"/> {label}…</p>
+    </div>
+  </main>;
+}
+
 function RoadlogApp({ user }) {
   const [data, setData] = useState(blankData);
-  const { cloudRevision, syncStatus, localDirtyRef, conflictRef, pendingAttachmentDeletesRef, keepCloudCopy, keepLocalCopy } =
+  const { dataReady, cloudRevision, syncStatus, localDirtyRef, conflictRef, pendingAttachmentDeletesRef, keepCloudCopy, keepLocalCopy } =
     useRoadlogSync({ user, data, setData, storage });
   const [serviceUploadBusy, setServiceUploadBusy] = useState(false);
   const serviceUploadBusyRef = useRef(false);
@@ -160,6 +172,19 @@ function RoadlogApp({ user }) {
   const rows = useMemo(() => mileageRows(fuelEntries), [fuelEntries]);
   const startingOdometer = activeVehicle?.startingOdometer == null || activeVehicle?.startingOdometer === "" ? null : Number(activeVehicle.startingOdometer);
   const latestOdo = Math.max(0, startingOdometer || 0, ...fuelEntries.map(x => Number(x.goTillKm != null && x.goTillKm !== "" ? x.goTillKm : (x.odometer ?? x.filledAtKm ?? 0))), ...serviceEntries.map(x => Number(x.odometer || 0)), ...dailyRunEntries.map(x => Number(x.endOdometer || 0)));
+  // Service planning is derived from the latest saved service record. The alert window
+  // begins 500 km before the target and becomes overdue at/after the target reading.
+  const latestServicePlan = useMemo(() => [...serviceEntries]
+    .filter(x => Number(x.nextServiceOdometer) > 0 || x.nextServiceDate)
+    .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")))[0] || null, [serviceEntries]);
+  const nextServiceOdo = Number(latestServicePlan?.nextServiceOdometer) > 0 ? Number(latestServicePlan.nextServiceOdometer) : null;
+  const serviceKmRemaining = nextServiceOdo != null ? nextServiceOdo - latestOdo : null;
+  const serviceAlertAt = nextServiceOdo != null ? Math.max(0, nextServiceOdo - 500) : null;
+  const serviceProgress = nextServiceOdo != null && Number(latestServicePlan?.odometer) < nextServiceOdo
+    ? Math.min(100, Math.max(0, ((latestOdo - Number(latestServicePlan.odometer || 0)) / (nextServiceOdo - Number(latestServicePlan.odometer || 0))) * 100)) : 100;
+  const missingVehicleDocuments = [!activeVehicle?.insuranceExpiry && "Insurance expiry", !activeVehicle?.pucExpiry && "PUC expiry"].filter(Boolean);
+  const pendingFuelCycle = [...fuelEntries].sort((a,b) => String(b.date || "").localeCompare(String(a.date || "")))[0];
+  const hasPendingFuelCycle = !!pendingFuelCycle && pendingFuelCycle.goTillKm == null && pendingFuelCycle.manualEndReading !== true;
   const validMileageRows = rows.filter(r => r.calculationStatus === "calculated" && r.mileage != null && Number.isFinite(Number(r.mileage)));
   const measuredDistance = validMileageRows.reduce((sum,r) => sum + Math.max(0, Number(r.distance) || 0),0);
   const measuredFuel = validMileageRows.reduce((sum, r) => sum + Math.max(0, Number(r.intervalLitres) || 0), 0);
@@ -169,9 +194,23 @@ function RoadlogApp({ user }) {
   const totalFuel = fuelEntries.reduce((sum,r) => sum + Number(r.fuelQuantity ?? r.litres ?? 0),0);
   const quantityUnit = activeVehicle?.fuelType === "Electric" ? "kWh" : activeVehicle?.fuelType === "CNG" ? "kg" : "L";
   const mileageUnit = activeVehicle?.fuelType === "Electric" ? "km/kWh" : activeVehicle?.fuelType === "CNG" ? "km/kg" : "km/L";
-  const totalSpend = fuelEntries.reduce((sum,r) => sum + Number(r.amount || 0),0);
-  const totalMaintenanceSpend = serviceEntries.reduce((sum,r) => sum + Number(r.cost || 0),0);
-  const totalRunningCost = totalSpend + totalMaintenanceSpend;
+  // Keep lifetime totals separate from the cost/km calculation. Cost per km must
+  // only include expenses recorded after the selected odometer baseline; otherwise
+  // an older service bill is divided by distance that was driven before tracking began.
+  const totalSpend = fuelEntries.reduce((sum,r) => sum + Math.max(0, Number(r.amount) || 0),0);
+  const totalMaintenanceSpend = serviceEntries.reduce((sum,r) => sum + Math.max(0, Number(r.cost) || 0),0);
+  const costBaseline = Number.isFinite(startingOdometer) ? startingOdometer : null;
+  const costFuelEntries = costBaseline == null ? fuelEntries : fuelEntries.filter(r => {
+    const fillOdo = Number(r.filledAtKm ?? r.odometer ?? 0);
+    return Number.isFinite(fillOdo) && fillOdo >= costBaseline;
+  });
+  const costServiceEntries = costBaseline == null ? serviceEntries : serviceEntries.filter(r => {
+    const serviceOdo = Number(r.odometer);
+    return Number.isFinite(serviceOdo) && serviceOdo >= costBaseline;
+  });
+  const costFuelSpend = costFuelEntries.reduce((sum,r) => sum + Math.max(0, Number(r.amount) || 0),0);
+  const costMaintenanceSpend = costServiceEntries.reduce((sum,r) => sum + Math.max(0, Number(r.cost) || 0),0);
+  const totalRunningCost = costFuelSpend + costMaintenanceSpend;
   const costPerKm = totalDistance > 0 ? totalRunningCost / totalDistance : 0;
   const averageMileage = measuredFuel > 0 ? measuredDistance / measuredFuel : 0;
   const vehicleInsights = useMemo(() => buildVehicleInsights({ rows, fuelEntries, vehicle: activeVehicle, latestOdo }), [rows, fuelEntries, activeVehicle, latestOdo]);
@@ -200,7 +239,9 @@ function RoadlogApp({ user }) {
     ...data.service.filter(s => !s.isDeleted && Number(s.nextServiceOdometer) > 0).flatMap(s => {
       const vf = data.fuel.filter(f => f.vehicleId === s.vehicleId && !f.isDeleted);
       const vs = data.service.filter(x => x.vehicleId === s.vehicleId && !x.isDeleted);
-      const odo = Math.max(0, ...vf.map(f => Number(f.goTillKm || f.odometer || 0)), ...vs.map(x => Number(x.odometer || 0)));
+      const vr = (data.dailyRuns || []).filter(x => x.vehicleId === s.vehicleId && !x.isDeleted);
+      const vehicle = data.vehicles.find(v => v.id === s.vehicleId);
+      const odo = Math.max(0, Number(vehicle?.startingOdometer || 0), ...vf.map(f => Number(f.goTillKm || f.odometer || f.filledAtKm || 0)), ...vs.map(x => Number(x.odometer || 0)), ...vr.map(x => Number(x.endOdometer || 0)));
       return odo >= Number(s.nextServiceOdometer) - 500 ? [{ id: `service-odo-${s.id}`, title: `Service due near ${Number(s.nextServiceOdometer).toLocaleString("en-IN")} km`, vehicleId: s.vehicleId, kind: "Odometer", status: odo >= Number(s.nextServiceOdometer) ? "Overdue" : "Due soon" }] : [];
     }),
     ...(data.transactions || []).filter(t => !t.isDeleted && t.recurring && t.recurring !== "None" && t.date).map(t => {
@@ -484,6 +525,8 @@ function RoadlogApp({ user }) {
   const exportLedgerCSV = () => downloadCSV(`${activeVehicle.name}-ledger.csv`, ["Date","Type","Category","Description","Payment mode","Amount INR","Recurring"], transactions.map(t => [t.date,t.type,t.category,t.description,t.paymentMode,t.amount,t.recurring]));
   const nav = [{name:"Overview",icon:Gauge},{name:"Fuel history",icon:Fuel},{name:"Maintenance",icon:Wrench},{name:"Daily ledger",icon:CalendarDays},{name:"Reports",icon:Activity},{name:"Vehicles",icon:CarFront},{name:"Reminders",icon:CalendarDays},{name:"Notifications",icon:Bell},{name:"Trash",icon:Trash2},{name:"Settings",icon:Settings2}];
 
+  if (!dataReady) return <LoadingSkeleton label="Loading your vehicles and records"/>;
+
   if (!activeVehicle) {
     return <div className="app-shell empty-dashboard" data-theme={theme}>
       <header className="topbar">
@@ -576,7 +619,7 @@ function RoadlogApp({ user }) {
           <div className="overview-hero-decoration" aria-hidden="true"><Gauge size={150}/></div>
         </section>
         <div className="dashboard-section-intro"><div><span className="dashboard-section-kicker">AT A GLANCE</span><h2>Your vehicle performance</h2><p>A clear view of distance, fuel, spend and running costs.</p></div><span className="dashboard-period"><CalendarDays size={14}/> All recorded activity</span></div>
-        <section className="stats-grid"><StatCard label="TOTAL DISTANCE" value={`${number(totalDistance,0)} km`} detail={startingOdometer != null ? `Since starting reading ${number(startingOdometer,0)} km` : "Fuel + manual ride records"} icon={Activity}/><StatCard label="TODAY RIDDEN" value={`${number(todayDistance,1)} km`} detail={`${todayRunEntries.length} ride record(s), no fuel entry needed`} icon={Route} accent/><StatCard label="AVERAGE MILEAGE" value={averageMileage?`${number(averageMileage,2)} ${mileageUnit}`:"—"} detail="Distance ÷ fuel filled" icon={Gauge} accent/><StatCard label="TOTAL FUEL COST" value={currency(totalSpend)} detail={`${number(totalFuel,2)} ${quantityUnit} recorded`} icon={Fuel}/><StatCard label="THIS MONTH" value={currency(monthSpend)} detail="Fuel expenditure" icon={CalendarDays}/><StatCard label="TODAY INCOME" value={currency(dailyIncome)} detail="Today’s recorded income" icon={Activity}/><StatCard label="TODAY EXPENSE" value={currency(dailyExpenses)} detail="Today’s recorded expenses" icon={Wrench}/><StatCard label="MAINTENANCE COST" value={currency(totalMaintenanceSpend)} detail={`${serviceEntries.length} service visits`} icon={Settings2}/><StatCard label="RUNNING COST / KM" value={costPerKm?`${currency(costPerKm)}/km`:"—"} detail="Fuel + maintenance ÷ tracked distance" icon={TrendingUp}/></section>
+        <section className="stats-grid"><StatCard label="TOTAL DISTANCE" value={`${number(totalDistance,0)} km`} detail={startingOdometer != null ? `Since starting reading ${number(startingOdometer,0)} km` : "Fuel + manual ride records"} icon={Activity}/><StatCard label="TODAY RIDDEN" value={`${number(todayDistance,1)} km`} detail={`${todayRunEntries.length} ride record(s), no fuel entry needed`} icon={Route} accent/><StatCard label="AVERAGE MILEAGE" value={averageMileage?`${number(averageMileage,2)} ${mileageUnit}`:"—"} detail="Distance ÷ fuel filled" icon={Gauge} accent/><StatCard label="TOTAL FUEL COST" value={currency(totalSpend)} detail={`${number(totalFuel,2)} ${quantityUnit} recorded`} icon={Fuel}/><StatCard label="THIS MONTH" value={currency(monthSpend)} detail="Fuel expenditure" icon={CalendarDays}/><StatCard label="TODAY INCOME" value={currency(dailyIncome)} detail="Today’s recorded income" icon={Activity}/><StatCard label="TODAY EXPENSE" value={currency(dailyExpenses)} detail="Today’s recorded expenses" icon={Wrench}/><StatCard label="MAINTENANCE COST" value={currency(totalMaintenanceSpend)} detail={`${serviceEntries.length} service visits`} icon={Settings2}/><StatCard label="RUNNING COST / KM" value={costPerKm?`${currency(costPerKm)}/km`:"—"} detail="Costs since tracking start ÷ distance" icon={TrendingUp}/></section>
         <div className="dashboard-section-intro dashboard-section-intro-compact"><div><span className="dashboard-section-kicker">INSIGHTS</span><h2>Understand your running costs</h2><p>Summaries and estimates calculated from your saved records.</p></div></div>
         <section className="insights-grid" aria-label="Vehicle summary and predictions">
           <article className="panel insight-panel">
@@ -603,6 +646,22 @@ function RoadlogApp({ user }) {
           </article>
         </section>
         {monthlyBudget>0&&<section className="panel budget-overview"><div><span>MONTHLY RUNNING COST</span><strong>{currency(monthTotalSpend)} / {currency(monthlyBudget)}</strong></div><div className="budget-progress"><i style={{width:`${Math.min(100,monthTotalSpend/monthlyBudget*100)}%`}}/></div><small>{currency(Math.max(0,monthlyBudget-monthTotalSpend))} remaining this month</small></section>}
+        <section className="mw-care-grid" aria-label="Vehicle care and data suggestions">
+          <article className={`panel mw-service-watch ${serviceKmRemaining != null && serviceKmRemaining <= 0 ? "is-overdue" : serviceKmRemaining != null && serviceKmRemaining <= 500 ? "is-due" : ""}`}>
+            <div className="mw-care-heading"><span className="mw-care-icon"><Wrench size={18}/></span><div><span className="dashboard-section-kicker">MAINTENANCE PLANNER</span><h2>Next service</h2></div><span className="mw-care-state">{serviceKmRemaining == null ? "Not set" : serviceKmRemaining <= 0 ? "Overdue" : serviceKmRemaining <= 500 ? "Due soon" : "On track"}</span></div>
+            {nextServiceOdo != null ? <><div className="mw-service-target"><strong>{number(nextServiceOdo,0)} km</strong><span>Target odometer</span></div><div className="mw-service-progress"><i style={{width:`${serviceProgress}%`}}/></div><div className="mw-service-foot"><span>Current: {number(latestOdo,0)} km</span><strong>{serviceKmRemaining > 0 ? `${number(serviceKmRemaining,0)} km remaining` : `${number(Math.abs(serviceKmRemaining),0)} km overdue`}</strong></div><p className="mw-care-note">Milewise starts the service alert at <strong>{number(serviceAlertAt,0)} km</strong> (500 km before the target).</p></> : <><p className="mw-care-note">Add the next service odometer when saving a maintenance record to enable automatic reminders.</p><button className="button button-outline" onClick={() => setServiceModal({})}>Add service plan <ChevronRight size={15}/></button></>}
+            <button className="text-button" onClick={() => setPage("Reminders")}>View all reminders <ChevronRight size={15}/></button>
+          </article>
+          <article className="panel mw-care-suggestions">
+            <div className="mw-care-heading"><span className="mw-care-icon"><ShieldCheck size={18}/></span><div><span className="dashboard-section-kicker">SMART CHECKLIST</span><h2>Keep your records healthy</h2></div></div>
+            <ul>
+              {missingVehicleDocuments.length > 0 && <li><AlertCircle size={15}/><span>Add {missingVehicleDocuments.join(" and ")} dates to receive expiry reminders.</span><button onClick={() => setVehicleModal(activeVehicle)}>Update</button></li>}
+              {hasPendingFuelCycle && <li><Fuel size={15}/><span>Your latest fuel entry is awaiting its next refill reading. Add the end odometer at refill to complete the fuel cycle.</span><button onClick={() => setFuelModal({})}>Add refill</button></li>}
+              {!missingVehicleDocuments.length && !hasPendingFuelCycle && <li><CheckCircle2 size={15}/><span>Key vehicle details and the latest fuel cycle are recorded. Keep logging each refill and service.</span></li>}
+              <li><Wallet size={15}/><span>Review monthly spend against your vehicle budget to spot rising running costs.</span><button onClick={() => setPage("Reports")}>Reports</button></li>
+            </ul>
+          </article>
+        </section>
         <section className="overview-grid"><article className="panel mileage-panel"><div className="panel-heading"><div><h2>Mileage performance</h2><p>Tank-to-tank fuel efficiency</p></div><span className="panel-icon"><Activity size={17}/></span></div><MileageChart rows={rows}/></article><article className="panel vehicle-panel"><div className="panel-heading"><div><h2>Vehicle summary</h2><p>Your selected vehicle details</p></div><button className="icon-button" onClick={() => setVehicleModal(activeVehicle)} aria-label="Edit current vehicle"><Pencil size={16}/></button></div><div className="vehicle-name">{activeVehicle.name}</div><div className="vehicle-sub">{activeVehicle.fuelType.toUpperCase()} · {(activeVehicle.type || "VEHICLE").toUpperCase()}</div><div className="vehicle-data"><div><span>Registration</span><strong>{activeVehicle.registration || "Not added"}</strong></div><div><span>Reading started from</span><strong>{startingOdometer != null ? `${number(startingOdometer,0)} km` : "Not set"}</strong></div><div><span>Latest odometer</span><strong>{latestOdo?`${latestOdo.toLocaleString("en-IN")} km`:"Not set"}</strong></div><div><span>Fuel entries</span><strong>{fuelEntries.length}</strong></div><div><span>Service records</span><strong>{serviceEntries.length}</strong></div></div><button className="text-button" onClick={() => setVehicleModal(activeVehicle)}>Edit vehicle details <ChevronRight size={15}/></button></article></section>
        
 <section className="panel daily-run-panel" aria-labelledby="daily-riding-title">
@@ -714,7 +773,7 @@ function RoadlogApp({ user }) {
         <section className="panel settings-panel"><div className="panel-heading"><div><h2>Account & data deletion</h2><p>Permanently remove your account and associated Milewise cloud data.</p></div><AlertCircle size={18}/></div><button className="button button-danger" onClick={handleDeleteAccount}>Permanently delete account and data</button><p className="settings-hint">Requires your password again. This permanently deletes your Realtime Database records and invoice attachments.</p></section>
       </div>}
 
-      {page === "Reports" && <div className="reports-grid"><section className="panel"><div className="panel-heading"><div><h2>Fuel efficiency</h2><p>{activeVehicle.name} · Based on recorded odometer readings</p></div></div><div className="report-big">{averageMileage?number(averageMileage,2):"—"}<small>{mileageUnit}</small></div><MileageChart rows={rows}/></section><section className="panel"><div className="panel-heading"><div><h2>Cost summary</h2><p>Recorded running costs for this vehicle</p></div></div><FuelSpendChart rows={fuelEntries}/><div className="cost-list"><div><span>Fuel expenditure</span><strong>{currency(totalSpend)}</strong></div><div><span>Maintenance expenditure</span><strong>{currency(totalMaintenanceSpend)}</strong></div><div><span>Total recorded spend</span><strong>{currency(totalRunningCost)}</strong></div><div><span>Running cost per km</span><strong>{costPerKm?`${currency(costPerKm)} / km`:"—"}</strong></div><div><span>Total {quantityUnit}</span><strong>{number(totalFuel,2)} {quantityUnit}</strong></div><div><span>Fuel entries</span><strong>{fuelEntries.length}</strong></div></div><button className="button button-outline report-export" onClick={exportCSV}><Download size={16}/> Download fuel CSV</button></section></div>}
+      {page === "Reports" && <div className="reports-grid"><section className="panel"><div className="panel-heading"><div><h2>Fuel efficiency</h2><p>{activeVehicle.name} · Based on recorded odometer readings</p></div></div><div className="report-big">{averageMileage?number(averageMileage,2):"—"}<small>{mileageUnit}</small></div><MileageChart rows={rows}/></section><section className="panel"><div className="panel-heading"><div><h2>Cost summary</h2><p>Recorded running costs for this vehicle</p></div></div><FuelSpendChart rows={fuelEntries}/><div className="cost-list"><div><span>Fuel expenditure</span><strong>{currency(totalSpend)}</strong></div><div><span>Maintenance expenditure (all records)</span><strong>{currency(totalMaintenanceSpend)}</strong></div><div><span>Eligible spend since tracking start</span><strong>{currency(totalRunningCost)}</strong></div><div><span>Running cost per km</span><strong>{costPerKm?`${currency(costPerKm)} / km`:"—"}</strong></div><div><span>Total {quantityUnit}</span><strong>{number(totalFuel,2)} {quantityUnit}</strong></div><div><span>Fuel entries</span><strong>{fuelEntries.length}</strong></div></div><button className="button button-outline report-export" onClick={exportCSV}><Download size={16}/> Download fuel CSV</button></section></div>}
 
       {page === "Vehicles" && <section className="panel vehicles-panel"><div className="toolbar"><div><h2>Your vehicles</h2><p>{data.vehicles.length} vehicle profile{data.vehicles.length===1?"":"s"} · Records are stored separately</p></div><button className="button button-primary" onClick={()=>setVehicleModal({})}><Plus size={16}/> Add new vehicle</button></div><div className="vehicle-grid">{data.vehicles.filter(v=>!v.isDeleted).map(v=>{const isActive=v.id===activeVehicle?.id;const f=data.fuel.filter(x=>x.vehicleId===v.id&&!x.isDeleted);const s=data.service.filter(x=>x.vehicleId===v.id&&!x.isDeleted);const odo=Math.max(0,...f.map(x=>Number(x.odometer)),...s.map(x=>Number(x.odometer)));return <article className={`vehicle-card ${isActive?"vehicle-card-active":""} ${v.isArchived?"vehicle-card-archived":""}`} key={v.id}><div className="vehicle-card-head"><span className="vehicle-card-icon"><Bike size={22}/></span><span className={`active-tag ${isActive?"":"inactive-tag"}`}>{v.isArchived?"ARCHIVED":isActive?"CURRENT VEHICLE":"SAVED VEHICLE"}</span></div><h3>{v.name}</h3><p className="vehicle-registration">{v.registration||"Registration not added"}</p><div className="vehicle-card-meta"><div><span>Type</span><strong>{v.type||"Vehicle"}</strong></div><div><span>Fuel</span><strong>{v.fuelType}</strong></div><div><span>Odometer</span><strong>{odo?`${odo.toLocaleString("en-IN")} km`:"—"}</strong></div></div><div className="vehicle-card-counts"><span>{f.length} fuel entries</span><span>{s.length} services</span></div><div className="vehicle-card-actions">{!isActive&&!v.isArchived&&<button className="button button-primary" onClick={()=>switchVehicle(v.id)}>Make current</button>}{isActive&&<span className="current-indicator"><Check size={14}/> Currently selected</span>}<button className="button button-outline" onClick={()=>setVehicleModal(v)}><Pencil size={14}/> Edit</button><button className="button button-outline" onClick={()=>archiveVehicle(v.id)}>{v.isArchived?"Unarchive":"Archive"}</button><button className="icon-button danger" onClick={()=>deleteVehicle(v.id)} aria-label={`Delete ${v.name}`} title="Delete vehicle"><Trash2 size={16}/></button></div></article>})}</div></section>}
 
@@ -764,12 +823,12 @@ export default function App() {
   const [publicView, setPublicView] = useState("landing");
   const [authMode, setAuthMode] = useState("register");
 
-  return <Suspense fallback={<div className="auth-loading" role="status">Loading Milewise…</div>}>
-    {user && !user.emailVerified ? <VerifyEmailScreen user={user}/> :
+  return <Suspense fallback={<LoadingSkeleton label="Loading Milewise"/>}>
+    {!authReady ? <LoadingSkeleton label="Checking your sign-in status"/> :
+      user && !user.emailVerified ? <VerifyEmailScreen user={user}/> :
       user ? <ErrorBoundary><RoadlogApp user={user}/></ErrorBoundary> :
       publicView === "firebase-setup" ? <FirebaseSetupScreen/> :
       publicView === "auth" ? (
-        !authReady && auth && database ? <div className="auth-loading" role="status">Loading Milewise…</div> :
         !auth || !database ? <FirebaseSetupScreen/> :
         <AuthScreen initialMode={authMode} onBack={() => setPublicView("landing")}/>
       ) : <LandingPage

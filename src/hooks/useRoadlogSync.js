@@ -7,6 +7,7 @@ import { readAttachmentDeleteQueue, persistAttachmentDeleteQueue } from "../serv
 
 export function useRoadlogSync({ user, data, setData, storage }) {
   const [cloudReady, setCloudReady] = useState(false);
+  const [dataReadyForUid, setDataReadyForUid] = useState(null);
   const [cloudRevision, setCloudRevision] = useState(0);
   const [syncStatus, setSyncStatus] = useState("Connecting");
   const lastCloudJson = useRef("");
@@ -25,7 +26,7 @@ export function useRoadlogSync({ user, data, setData, storage }) {
   useEffect(() => { dataRef.current = data; }, [data]);
 
   useEffect(() => {
-    setData(blankData); setCloudReady(false); setCloudRevision(0); setSyncStatus("Connecting");
+    setData(blankData); setCloudReady(false); setDataReadyForUid(null); setCloudRevision(0); setSyncStatus("Connecting");
     localDirtyRef.current = false; conflictRef.current = false; pendingSaveJsonRef.current = "";
     cloudRevisionRef.current = 0; baseRevisionRef.current = 0; cacheHydratedRef.current = false;
     lastLocalCacheJsonRef.current = "";
@@ -92,13 +93,14 @@ export function useRoadlogSync({ user, data, setData, storage }) {
         writeCacheEnvelope(localStorage, cacheKey, { data: initial, dirty: true, baseRevision: 0, clientId: clientIdRef.current });
       }
       setCloudReady(true);
+      setDataReadyForUid(user.uid);
     }, error => {
       console.error("Milewise cloud read failed:", error);
       const envelope = readCacheEnvelope(localStorage, cacheKey);
       setData(envelope?.data ? normalizeData(envelope.data) : blankData);
       localDirtyRef.current = Boolean(envelope?.dirty);
       baseRevisionRef.current = Number(envelope?.baseRevision || 0);
-      cacheHydratedRef.current = true; setCloudReady(false); setSyncStatus("Offline · local copy");
+      cacheHydratedRef.current = true; setCloudReady(false); setDataReadyForUid(user.uid); setSyncStatus("Offline · local copy");
     });
     return () => { unsubscribe(); writeQueueRef.current?.close(); };
   }, [user.uid]);
@@ -178,5 +180,5 @@ export function useRoadlogSync({ user, data, setData, storage }) {
     }
   }, [syncStatus, data.service, user.uid]);
 
-  return { cloudRevision, syncStatus, localDirtyRef, conflictRef, pendingAttachmentDeletesRef, keepCloudCopy, keepLocalCopy };
+  return { dataReady: dataReadyForUid === user.uid, cloudRevision, syncStatus, localDirtyRef, conflictRef, pendingAttachmentDeletesRef, keepCloudCopy, keepLocalCopy };
 }
