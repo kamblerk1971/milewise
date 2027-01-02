@@ -22,6 +22,17 @@ test("backup validator rejects duplicate IDs and broken vehicle references", () 
   assert.throws(() => validateBackupPayload(brokenReference), /refers to a vehicle/);
 });
 
+test("backup accepts valid daily ride records and rejects decreasing odometer ranges", () => {
+  const valid = {
+    vehicles: [{ id: "v1", name: "Scooter" }],
+    fuel: [], dailyRuns: [{ id: "r1", vehicleId: "v1", date: "2027-01-02", startOdometer: 1000, endOdometer: 1025, distance: 25 }],
+    service: [], transactions: [], reminders: []
+  };
+  assert.equal(validateBackupPayload(valid).dailyRuns[0].endOdometer, 1025);
+  const invalid = { ...valid, dailyRuns: [{ ...valid.dailyRuns[0], endOdometer: 999 }] };
+  assert.throws(() => validateBackupPayload(invalid), /end odometer greater than its start/);
+});
+
 test("CSV cells neutralize formula prefixes and escape quotes", () => {
   assert.equal(csvSafeCell("=1+1"), "\"'=1+1\"");
   assert.equal(csvSafeCell("normal \"text\""), "\"normal \"\"text\"\"\"");

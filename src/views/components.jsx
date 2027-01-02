@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Activity, AlertCircle, ArrowRight, CalendarDays, CarFront, Check, CheckCircle2, ChevronRight, Download, Upload, Bell, Fuel, Eye, EyeOff, Lock, Moon, Sun, Gauge, Plus, Search, Trash2, Wrench, X, Pencil, Menu, Bike, Settings2, ChevronDown, ChevronLeft, RotateCcw, LogOut, Cloud, CloudOff, ShieldCheck, Mail, PanelLeftClose, PanelLeftOpen, Palette, UserRound, Wallet, TrendingUp, CircleHelp, SlidersHorizontal } from "lucide-react";
+import { Activity, AlertCircle, ArrowRight, CalendarDays, CarFront, Check, CheckCircle2, ChevronRight, Download, Upload, Bell, Fuel, Eye, EyeOff, Lock, Moon, Sun, Gauge, Plus, Search, Trash2, Wrench, X, Pencil, Menu, Bike, Settings2, ChevronDown, ChevronLeft, RotateCcw, LogOut, Cloud, CloudOff, ShieldCheck, Mail, PanelLeftClose, PanelLeftOpen, Palette, UserRound, Wallet, TrendingUp, CircleHelp, SlidersHorizontal, Route } from "lucide-react";
 import { currency, number, dateLabel, uid, today, isActive } from "../models/roadlogModel.js";
 
 export function StatCard({ label, value, detail, icon: Icon, accent = false }) {
@@ -343,7 +343,7 @@ export function MonthlyTrendChart({ fuelEntries }) {
   return <div className="data-chart"><svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Monthly fuel expenditure line chart"><defs><linearGradient id="roadlogLineFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="var(--chart-line)" stopOpacity=".20"/><stop offset="100%" stopColor="var(--chart-line)" stopOpacity="0"/></linearGradient></defs>{[0,1,2,3].map(i=><line key={i} x1={pad} x2={w-pad} y1={pad+i*(h-2*pad)/3} y2={pad+i*(h-2*pad)/3} className="data-chart-grid"/>)}<path d={`${path} L ${pts.at(-1).x} ${h-pad} L ${pts[0].x} ${h-pad} Z`} fill="url(#roadlogLineFill)"/><path d={path} className="data-chart-line"/>{pts.map((p,i)=><g key={months[i]}><circle cx={p.x} cy={p.y} r="4" className="data-chart-point"/><text x={p.x} y={h-4} textAnchor="middle" className="data-chart-label">{new Date(`${months[i]}-01T00:00:00`).toLocaleDateString("en-IN",{month:"short"})}</text></g>)}</svg><div className="chart-legend"><span><i className="legend-dot line-dot"/> Fuel spending</span><strong>{currency(values.reduce((a,b)=>a+b,0))} total</strong></div></div>;
 }
 
-export function DailyTrends({ fuelEntries, serviceEntries = [], startingOdometer = null, fuelType = "Petrol" }) {
+export function DailyTrends({ fuelEntries, dailyRuns = [], serviceEntries = [], startingOdometer = null, fuelType = "Petrol" }) {
   const [days, setDays] = useState("14");
   const unit = fuelType === "Electric" ? "kWh" : fuelType === "CNG" ? "kg" : "L";
   const fuelByDate = fuelEntries.reduce((acc, entry) => {
@@ -372,7 +372,19 @@ export function DailyTrends({ fuelEntries, serviceEntries = [], startingOdometer
     previous = odo;
   });
 
-  const allDates = [...Object.keys(fuelByDate), ...Object.keys(dailyDistance)].sort();
+  // Explicit daily ride records are the source of truth for dates they cover.
+  // Multiple rides on the same date are summed; odometer-derived values remain
+  // available as a fallback on dates without an explicit ride record.
+  const manualDistanceByDate = dailyRuns.reduce((acc, ride) => {
+    if (!ride.date) return acc;
+    const distance = Number(ride.distance ?? (Number(ride.endOdometer) - Number(ride.startOdometer)));
+    if (!Number.isFinite(distance) || distance < 0) return acc;
+    acc[ride.date] = (acc[ride.date] || 0) + distance;
+    return acc;
+  }, {});
+  Object.entries(manualDistanceByDate).forEach(([date, distance]) => { dailyDistance[date] = distance; });
+
+  const allDates = [...Object.keys(fuelByDate), ...Object.keys(dailyDistance), ...Object.keys(manualDistanceByDate)].sort();
   const endDate = allDates.length ? (allDates.at(-1) > today() ? allDates.at(-1) : today()) : today();
   const count = Number(days);
   const dates = Array.from({ length: count }, (_, i) => {
@@ -402,13 +414,13 @@ export function DailyTrends({ fuelEntries, serviceEntries = [], startingOdometer
         <div className="daily-trend-foot"><span><i className="daily-legend fuel-legend"/> Fuel quantity</span><span>Bar height = daily quantity</span></div>
       </article>
       <article className="panel daily-trend-card">
-        <div className="daily-trend-card-head"><div className="daily-trend-title"><span className="daily-trend-icon distance-trend-icon"><Activity size={17}/></span><div><h3>Daily running trend</h3><p>Distance recorded per day · km</p></div></div><span className="daily-trend-period">{days} DAYS</span></div>
-        <div className="daily-trend-summary"><strong>{number(distanceTotal,1)} km</strong><span>from recorded odometer changes</span></div>
-        {hasDistance ? <div className="daily-bars" style={{gridTemplateColumns:`repeat(${count},minmax(0,1fr))`}} role="img" aria-label={`Daily distance based on odometer readings over the last ${days} days`}>{running.map((item,index)=><div className="daily-bar-column" key={item.date} title={`${label(item.date)}: ${item.distance === null ? "No odometer reading" : `${number(item.distance,1)} km`}`}><div className="daily-bar-track"><i className="daily-bar distance-daily-bar" style={{height:item.distance === null || item.distance === 0 ? 0 : `${Math.max(4,item.distance/distanceMax*100)}%`}}/></div><span className={count > 14 && index % 3 !== 0 ? "daily-date-hidden" : ""}>{label(item.date).split(" ")[0]}</span></div>)}</div> : <div className="daily-trend-empty"><Gauge size={22}/><strong>Not enough odometer readings</strong><span>Add readings on different dates to calculate daily distance.</span></div>}
-        <div className="daily-trend-foot"><span><i className="daily-legend distance-legend"/> Distance travelled</span><span>Only recorded readings are used</span></div>
+        <div className="daily-trend-card-head"><div className="daily-trend-title"><span className="daily-trend-icon distance-trend-icon"><Activity size={17}/></span><div><h3>Daily running trend</h3><p>Ride distance per day · km</p></div></div><span className="daily-trend-period">{days} DAYS</span></div>
+        <div className="daily-trend-summary"><strong>{number(distanceTotal,1)} km</strong><span>from recorded rides and odometer readings</span></div>
+        {hasDistance ? <div className="daily-bars" style={{gridTemplateColumns:`repeat(${count},minmax(0,1fr))`}} role="img" aria-label={`Daily distance from ride records and odometer readings over the last ${days} days`}>{running.map((item,index)=><div className="daily-bar-column" key={item.date} title={`${label(item.date)}: ${item.distance === null ? "No odometer reading" : `${number(item.distance,1)} km`}`}><div className="daily-bar-track"><i className="daily-bar distance-daily-bar" style={{height:item.distance === null || item.distance === 0 ? 0 : `${Math.max(4,item.distance/distanceMax*100)}%`}}/></div><span className={count > 14 && index % 3 !== 0 ? "daily-date-hidden" : ""}>{label(item.date).split(" ")[0]}</span></div>)}</div> : <div className="daily-trend-empty"><Gauge size={22}/><strong>Not enough odometer readings</strong><span>Add readings on different dates to calculate daily distance.</span></div>}
+        <div className="daily-trend-foot"><span><i className="daily-legend distance-legend"/> Distance travelled</span><span>Recorded distance only</span></div>
       </article>
     </div>
-    <p className="daily-trends-note"><Activity size={13}/> Daily distance is the difference between consecutive dated odometer readings. Days without a reading are not assumed to be zero.</p>
+    <p className="daily-trends-note"><Activity size={13}/> Recorded ride distances take priority. On other dates, distance is calculated from consecutive odometer readings; missing days are left unestimated.</p>
   </section>;
 }
 
@@ -417,4 +429,32 @@ export function IncomeExpenseChart({ transactions }) {
   const expense=transactions.filter(x=>x.type==="Expense").reduce((s,x)=>s+Number(x.amount||0),0);
   const max=Math.max(1,income,expense);
   return <div className="income-chart"><div className="income-chart-head"><span>Income vs expenses</span><span>All recorded transactions</span></div>{[{label:"Income",value:income,cls:"income-bar"},{label:"Expenses",value:expense,cls:"expense-bar"}].map(x=><div className="income-chart-row" key={x.label}><div><span>{x.label}</span><strong>{currency(x.value)}</strong></div><div className="income-chart-track"><i className={x.cls} style={{width:`${x.value/max*100}%`}}/></div></div>)}</div>;
+}
+
+
+export function DailyRunForm({ initial = {}, onSave, onClose }) {
+  const [form, setForm] = useState({ date: today(), startOdometer: "", endOdometer: "", note: "", ...initial });
+  const [error, setError] = useState("");
+  const start = Number(form.startOdometer);
+  const end = Number(form.endOdometer);
+  const distance = Number.isFinite(start) && Number.isFinite(end) && end > start ? end - start : 0;
+  const set = (key, value) => { setForm(p => ({ ...p, [key]: value })); setError(""); };
+  const submit = e => {
+    e.preventDefault();
+    if (!form.date) return setError("Choose the ride date.");
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) return setError("End odometer must be greater than start odometer.");
+    onSave({ ...form, id: form.id || uid(), startOdometer: start, endOdometer: end, distance });
+  };
+  return <form className="form-body" onSubmit={submit}>
+    <div className="vehicle-form-intro"><span className="vehicle-form-icon"><Route size={21}/></span><div><strong>Track distance without a fuel entry</strong><p>Enter the odometer before and after your ride. Milewise calculates the kilometres travelled.</p></div></div>
+    <div className="form-grid">
+      <CustomDatePicker label="Ride date" value={form.date} onChange={v => set("date", v)}/>
+      <label>Start odometer (km)<input type="number" min="0" step="0.1" value={form.startOdometer} onChange={e => set("startOdometer", e.target.value)} placeholder="e.g. 66,384" required/></label>
+      <label>End odometer (km)<input type="number" min="0" step="0.1" value={form.endOdometer} onChange={e => set("endOdometer", e.target.value)} placeholder="e.g. 66,412" required/></label>
+      <div className="calculated-strip"><div><span>Distance travelled</span><strong>{number(distance,1)} km</strong></div><div><span>Fuel purchase</span><strong>Not required</strong></div></div>
+    </div>
+    <label>Note (optional)<textarea rows="2" maxLength="500" value={form.note || ""} onChange={e => set("note", e.target.value)} placeholder="e.g. Office commute, errands, evening ride"/></label>
+    {error && <p className="form-error" role="alert">{error}</p>}
+    <div className="modal-actions"><button type="button" className="button button-quiet" onClick={onClose}>Cancel</button><button className="button button-primary"><Check size={16}/>{form.id ? "Save ride" : "Add ride"}</button></div>
+  </form>;
 }

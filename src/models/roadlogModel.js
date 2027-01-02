@@ -6,12 +6,13 @@ export const currency = n => new Intl.NumberFormat("en-IN", { style: "currency",
 export const number = (n, digits = 1) => Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: digits, minimumFractionDigits: digits });
 export const dateLabel = value => value ? new Date(`${value}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
 
-export const blankData = { vehicles: [], activeVehicleId: null, fuel: [], service: [], transactions: [], reminders: [], budgets: {}, customCategories: { Income: [], Expense: [] }, settings: { notifications: false, monthlyBudget: 0 } };
+export const blankData = { vehicles: [], activeVehicleId: null, fuel: [], dailyRuns: [], service: [], transactions: [], reminders: [], budgets: {}, customCategories: { Income: [], Expense: [] }, settings: { notifications: false, monthlyBudget: 0 } };
 export const asArray = value => Array.isArray(value) ? value : [];
 export const normalizeData = raw => {
   const source = raw && typeof raw === "object" ? raw : {};
   const vehicles = asArray(source.vehicles).map(x => ({ ...x, isDeleted: Boolean(x.isDeleted), isArchived: Boolean(x.isArchived) }));
   const fuel = asArray(source.fuel).map(x => ({ ...x, isDeleted: Boolean(x.isDeleted) }));
+  const dailyRuns = asArray(source.dailyRuns).map(x => ({ ...x, isDeleted: Boolean(x.isDeleted), distance: Math.max(0, Number(x.endOdometer) - Number(x.startOdometer)) }));
   const service = asArray(source.service).map(x => ({ ...x, isDeleted: Boolean(x.isDeleted) }));
   const transactions = asArray(source.transactions).map(x => ({ ...x, isDeleted: Boolean(x.isDeleted) }));
   const reminders = asArray(source.reminders).map(x => ({ ...x, isDeleted: Boolean(x.isDeleted) }));
@@ -23,6 +24,7 @@ export const normalizeData = raw => {
     ...source,
     vehicles,
     fuel,
+    dailyRuns,
     service,
     transactions,
     reminders,
@@ -61,7 +63,7 @@ export function loadData() {
     const normalizedService = service.map(x => ({ ...x, vehicleId: x.vehicleId || fallbackId })).filter(x => x.vehicleId);
     const activeVehicleId = vehicles.some(v => v.id === parsed.activeVehicleId) ? parsed.activeVehicleId : fallbackId;
 
-    return normalizeData({ vehicles, activeVehicleId, fuel: normalizedFuel, service: normalizedService, transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [], reminders: parsed.reminders || [], budgets: parsed.budgets || {}, customCategories: parsed.customCategories || {}, settings: parsed.settings || {} });
+    return normalizeData({ vehicles, activeVehicleId, fuel: normalizedFuel, dailyRuns: Array.isArray(parsed.dailyRuns) ? parsed.dailyRuns : [], service: normalizedService, transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [], reminders: parsed.reminders || [], budgets: parsed.budgets || {}, customCategories: parsed.customCategories || {}, settings: parsed.settings || {} });
   } catch {
     return blankData;
   }

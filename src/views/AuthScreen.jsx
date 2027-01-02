@@ -30,14 +30,15 @@ export default function AuthScreen({ initialMode = "login", onBack }) {
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
+  // Keep authentication surfaces in sync with the shared Milewise design tokens.
   const colors = {
-    bg: isDark ? "#101722" : "#ffffff",
-    text: isDark ? "#edf2f8" : "#172235",
-    muted: isDark ? "#96a5b8" : "#758197",
-    border: isDark ? "#2b394c" : "#e4e9f1",
-    input: isDark ? "#182434" : "#ffffff",
-    primary: "#2878e8",
-    left: "#101d30"
+    bg: isDark ? "#111815" : "#f7f8f6",
+    text: isDark ? "#edf4f0" : "#202a25",
+    muted: isDark ? "#a4b3aa" : "#68746d",
+    border: isDark ? "#304039" : "#e5eae6",
+    input: isDark ? "#1a2721" : "#ffffff",
+    primary: isDark ? "#62c5ae" : "#0f766e",
+    left: isDark ? "#101b17" : "#172321"
   };
 
   const changeMode = (nextMode) => {
@@ -193,7 +194,7 @@ export default function AuthScreen({ initialMode = "login", onBack }) {
           justifyContent: "space-between",
           boxSizing: "border-box",
           color: "#ffffff",
-          background: "radial-gradient(ellipse at 85% 20%, rgba(40,120,232,.24), transparent 42%), linear-gradient(145deg, #101b2b, #111f33 55%, #0c1523)"
+          background: "radial-gradient(ellipse at 88% 18%, rgba(64,166,143,.18), transparent 43%), linear-gradient(145deg, #172321, #1b2d28 56%, #101b18)"
         }}>
 
           <div style={{
@@ -299,7 +300,7 @@ export default function AuthScreen({ initialMode = "login", onBack }) {
               <br />
               Track better.
               <br />
-              <span style={{ color: "#6da9ff" }}>Stay ahead.</span>
+              <span style={{ color: "#75c9b3" }}>Stay ahead.</span>
             </h1>
 
             <p style={{
@@ -332,9 +333,9 @@ export default function AuthScreen({ initialMode = "login", onBack }) {
                     borderRadius: 12,
                     display: "grid",
                     placeItems: "center",
-                    color: "#7eb2ff",
-                    background: "rgba(255,255,255,.07)",
-                    border: "1px solid rgba(255,255,255,.09)"
+                    color: "#8bd6c1",
+                    background: "rgba(255,255,255,.055)",
+                    border: "1px solid rgba(255,255,255,.085)"
                   }}>
                     {item.icon}
                   </div>
@@ -723,7 +724,7 @@ export default function AuthScreen({ initialMode = "login", onBack }) {
             fontSize: 11,
             textAlign: "center"
           }}>
-            <ShieldCheck size={16} color="#19a678" />
+            <ShieldCheck size={16} color={colors.primary} />
             Your vehicle records are private to your account.
           </div>
 

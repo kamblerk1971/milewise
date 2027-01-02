@@ -1,17 +1,18 @@
 
-const COLLECTIONS = ["vehicles", "fuel", "service", "transactions", "reminders"];
+const COLLECTIONS = ["vehicles", "fuel", "dailyRuns", "service", "transactions", "reminders"];
 const TOP_LEVEL_FIELDS = new Set([...COLLECTIONS, "activeVehicleId", "budgets", "settings", "customCategories"]);
 const MAX_BACKUP_BYTES = 10 * 1024 * 1024;
 const isObject = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const allowed = {
   vehicles: new Set(["id","name","registration","fuelType","type","tankCapacity","batteryCapacity","startingOdometer","purchaseDate","purchasePrice","insuranceExpiry","pucExpiry","notes","isDeleted","isArchived","deletedAt","deletedBy"]),
   fuel: new Set(["id","vehicleId","date","odometer","filledAtKm","goTillKm","manualEndReading","amount","pricePerLitre","litres","fuelQuantity","quantityUnit","pricePerUnit","fullTank","station","note","isDeleted","deletedAt","deletedBy"]),
+  dailyRuns: new Set(["id","vehicleId","date","startOdometer","endOdometer","distance","note","isDeleted","deletedAt","deletedBy"]),
   service: new Set(["id","vehicleId","date","odometer","cost","labourCost","partsCost","workItems","partsItems","serviceType","workshop","invoiceNumber","nextServiceDate","nextServiceOdometer","note","items","attachmentUrl","attachmentPath","attachmentName","isDeleted","deletedAt","deletedBy"]),
   transactions: new Set(["id","vehicleId","date","type","category","description","paymentMode","amount","recurring","isDeleted","deletedAt","deletedBy"]),
   reminders: new Set(["id","vehicleId","title","dueDate","dueOdometer","notes","isCompleted","isDeleted","deletedAt","deletedBy","createdAt","completedAt"])
 };
 const stringLimits = { name:120, registration:32, fuelType:24, type:32, station:120, note:2000, notes:2000, title:160, description:500, category:80, workshop:120, serviceType:100, invoiceNumber:80, attachmentName:180, paymentMode:60, recurring:20 };
-const numericFields = new Set(["startingOdometer","tankCapacity","batteryCapacity","purchasePrice","odometer","filledAtKm","goTillKm","amount","pricePerLitre","litres","fuelQuantity","pricePerUnit","cost","labourCost","partsCost","nextServiceOdometer","dueOdometer"]);
+const numericFields = new Set(["startingOdometer","tankCapacity","batteryCapacity","purchasePrice","startOdometer","endOdometer","distance","odometer","filledAtKm","goTillKm","amount","pricePerLitre","litres","fuelQuantity","pricePerUnit","cost","labourCost","partsCost","nextServiceOdometer","dueOdometer"]);
 function assertDate(value, label, optional = false) {
   if (optional && (value === undefined || value === null || value === "")) return;
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error(`${label} must be a YYYY-MM-DD date.`);
@@ -27,7 +28,11 @@ function cleanRecord(record, collection, index, ownerUid) {
   if (typeof record.id !== "string" || !record.id.trim() || record.id.length > 128) throw new Error(`${collection} record ${index + 1} is missing a valid ID.`);
   const nameRequired = collection === "vehicles";
   if (nameRequired && (typeof record.name !== "string" || !record.name.trim() || record.name.length > 120)) throw new Error(`Vehicle record ${record.id} requires a valid name.`);
-  if (["fuel","service","transactions"].includes(collection)) assertDate(record.date, `${collection} record ${record.id} date`);
+  if (["fuel","dailyRuns","service","transactions"].includes(collection)) assertDate(record.date, `${collection} record ${record.id} date`);
+  if (collection === "dailyRuns") {
+    const start = Number(record.startOdometer), end = Number(record.endOdometer);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) throw new Error(`Daily run ${record.id} must have an end odometer greater than its start odometer.`);
+  }
   if (collection === "reminders") {
     if (typeof record.title !== "string" || !record.title.trim() || record.title.length > 160) throw new Error(`Reminder ${record.id} requires a valid title.`);
     if (record.dueDate) assertDate(record.dueDate, `Reminder ${record.id} due date`);
@@ -62,6 +67,7 @@ export function validateBackupPayload(raw, ownerUid = null) {
   if (!isObject(data)) throw new Error("Backup data is missing or invalid.");
   for (const key of Object.keys(data)) if (!TOP_LEVEL_FIELDS.has(key) && key !== "_meta") throw new Error(`Backup contains unsupported field '${key}'.`);
   if (data.reminders === undefined) data.reminders = [];
+  if (data.dailyRuns === undefined) data.dailyRuns = [];
   for (const key of COLLECTIONS) {
     if (!Array.isArray(data[key])) throw new Error(`Backup field '${key}' must be an array.`);
     if (data[key].length > 100000) throw new Error(`Backup contains too many ${key} records.`);
